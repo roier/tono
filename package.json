@@ -1,6 +1,6 @@
 {
   "name": "@roier/tono",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Tactile Web Audio micro-sound UI kit — 1-line CDN + HTML attribute or ESM, 0 KB audio assets",
   "license": "MIT",
   "author": "Roier <https://lab.roier.systems>",
@@ -20,7 +20,9 @@
     "tactile",
     "zero-dependency",
     "cdn",
-    "html-attributes"
+    "html-attributes",
+    "react",
+    "typescript"
   ],
   "type": "module",
   "main": "./dist/index.mjs",
@@ -32,6 +34,11 @@
       "import": "./dist/index.mjs",
       "default": "./dist/index.mjs"
     },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.mjs",
+      "default": "./dist/react.mjs"
+    },
     "./cdn": "./dist/tono.min.js"
   },
   "files": [
@@ -41,10 +48,25 @@
     "LICENSE"
   ],
   "sideEffects": false,
+  "peerDependencies": {
+    "react": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.0"
+  },
   "scripts": {
     "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
     "test:unit": "node --test test/unit.test.mjs",
     "test:browser": "node --test test/browser.test.mjs",
-    "test": "npm run build && npm run test:unit && npm run test:browser"
+    "test": "npm run typecheck && npm run build && npm run test:unit && npm run test:browser"
   }
 }

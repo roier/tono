@@ -6,13 +6,15 @@ import {
   parseTonoAttr,
   play,
   setMuted,
-} from "./index.ts";
+  subscribe,
+} from "./index.js";
 
 const api = {
   play,
   createTono,
   setMuted,
   isMuted,
+  subscribe,
   bindDom,
   parseTonoAttr,
   TONO_PRESETS,

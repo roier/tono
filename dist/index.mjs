@@ -124,6 +124,7 @@ function createTono(config = {}) {
   let lastHoverAt = -Infinity;
   const boundRoots = new Set;
   const cleanups = new Map;
+  const listeners = new Set;
   function ensureCtx() {
     const Ctor = getAudioCtor();
     if (!Ctor)
@@ -158,10 +159,22 @@ function createTono(config = {}) {
   function isMuted() {
     return muted;
   }
+  function subscribe(listener) {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
   function setMuted(next) {
+    const prev = muted;
     muted = Boolean(next);
     writeStorage(storageKey, muted);
     syncToggleUI();
+    if (muted !== prev) {
+      for (const listener of listeners) {
+        listener(muted);
+      }
+    }
     return muted;
   }
   function play(preset, opts = {}) {
@@ -284,6 +297,7 @@ function createTono(config = {}) {
     play,
     setMuted,
     isMuted,
+    subscribe,
     bindDom
   };
 }
@@ -291,6 +305,7 @@ var defaultTono = createTono();
 var play = (preset, opts) => defaultTono.play(preset, opts);
 var setMuted = (muted) => defaultTono.setMuted(muted);
 var isMuted = () => defaultTono.isMuted();
+var subscribe = (listener) => defaultTono.subscribe(listener);
 var bindDom = (root) => defaultTono.bindDom(root);
 export {
   TONO_PRESETS,
@@ -299,5 +314,6 @@ export {
   isMuted,
   parseTonoAttr,
   play,
-  setMuted
+  setMuted,
+  subscribe
 };

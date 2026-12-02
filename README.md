@@ -12,9 +12,9 @@
 
 # Tono
 
-**Tactile Web Audio micro-sound UI kit — 1-line CDN + HTML attributes or ESM, 0 KB external audio assets.**
+**Tactile Web Audio micro-sound UI kit — 1-line CDN + HTML attributes, ESM, or React hooks, 0 KB external audio assets.**
 
-Tono synthesizes subtle, physical UI micro-sounds directly in the browser using the native Web Audio API. No `.mp3` files, no network waterfalls, no dependencies, and **`~2.1 KB` gzipped**.
+Tono synthesizes subtle, physical UI micro-sounds directly in the browser using the native Web Audio API. No `.mp3` files, no network waterfalls, no runtime dependencies, strict TypeScript declarations, and **`~2.2 KB` gzipped**.
 
 > Try every preset live at **[lab.roier.systems/tono](https://lab.roier.systems/tono)** or read the engineering deep dive: **[How Tono Was Built](https://blog.roier.systems/tono-tactile-web-audio-ui-kit)**.
 
@@ -25,7 +25,7 @@ Tono synthesizes subtle, physical UI micro-sounds directly in the browser using 
 Add one `<script>` tag and annotate any element with `tono="..."` or `data-tono="..."`:
 
 ```html
-<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.0.1/dist/tono.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.1.0/dist/tono.min.js"></script>
 ```
 
 ### HTML Attribute Ergonomics
@@ -54,19 +54,27 @@ Add one `<script>` tag and annotate any element with `tono="..."` or `data-tono=
 - **Gesture unlock**: Resumes `AudioContext` cleanly on the first pointer, keyboard, or touch gesture.
 - **Reduced motion**: Automatically silences when `prefers-reduced-motion: reduce` is enabled (unless explicitly overridden).
 - **Touch hover guard**: Automatically suppresses `hover` presets on touch / `(pointer: coarse)` taps so mobile buttons never double-fire `hover` + `click` sounds (opt out via `createTono({ ignoreTouchHover: false })`).
-- **Persistent mute**: Clicking any `[tono-toggle]` or `[data-tono-toggle]` toggles mute, saves to `localStorage` (`tono:muted`), and updates `aria-pressed` + `data-tono-muted` on every toggle button and `<html>`.
+- **Persistent mute**: Clicking any `[tono-toggle]` or `[data-tono-toggle]` toggles mute, saves to `localStorage` (`tono:muted`), notifies `subscribe()` listeners, and updates `aria-pressed` + `data-tono-muted` on every toggle button and `<html>`.
 - **Manual init**: Add `data-tono-manual` to the CDN `<script>` tag if you prefer to call `window.Tono.bindDom()` yourself.
 
 ---
 
-## Developer Usage (ESM + TypeScript)
+## Developer Usage (ESM + Strict TypeScript)
 
 ```bash
 npm install github:roier/tono
 ```
 
 ```ts
-import { play, createTono, setMuted, isMuted, bindDom, TONO_PRESETS } from "@roier/tono";
+import {
+  play,
+  createTono,
+  setMuted,
+  isMuted,
+  subscribe,
+  bindDom,
+  TONO_PRESETS,
+} from "@roier/tono";
 
 // Trigger a preset directly
 play("stage-drop");
@@ -75,9 +83,13 @@ play("confirm", { volume: 0.8, pitch: 1.05 });
 // Delegate HTML attributes inside a specific container
 const unbind = bindDom(document.querySelector("#app")!);
 
-// Control mute state programmatically
+// Control and observe mute state programmatically
+const unsubscribe = subscribe((muted) => {
+  console.log("Sound muted:", muted);
+});
 setMuted(true);
 console.log(isMuted()); // true
+unsubscribe();
 
 // Or create an isolated instance with custom defaults
 const studio = createTono({
@@ -88,6 +100,34 @@ const studio = createTono({
 });
 studio.play("tap");
 ```
+
+---
+
+## React Helper (`@roier/tono/react`)
+
+An optional, zero-dependency React 18+ subpath (`~0.47 KB` gzipped, `"use client"` ready) built on `useSyncExternalStore` for SSR-safe reactive mute state:
+
+```tsx
+import { useTono, useTonoMuted } from "@roier/tono/react";
+
+export function SoundControls() {
+  const { play, toggleMuted } = useTono();
+  const muted = useTonoMuted(); // SSR-safe (false on server), live-syncs with setMuted() & [tono-toggle]
+
+  return (
+    <div>
+      <button type="button" onClick={() => play("confirm")}>
+        Save Changes
+      </button>
+      <button type="button" aria-pressed={muted} onClick={toggleMuted}>
+        {muted ? "Sound Off" : "Sound On"}
+      </button>
+    </div>
+  );
+}
+```
+
+Both `useTono(instance?)` and `useTonoMuted(instance?)` also accept a custom `TonoInstance` created via `createTono()` when you need isolated mute state per widget or workspace.
 
 ---
 
@@ -108,22 +148,32 @@ studio.play("tap");
 
 ## API Reference
 
+### Core (`@roier/tono`)
+
 - `play(preset, opts?)` — Synthesizes a preset. `opts`: `{ volume?: number; pitch?: number; force?: boolean }`.
-- `createTono(config?)` — Returns an isolated instance `{ play, setMuted, isMuted, bindDom, presets }`.
-- `setMuted(muted)` — Updates mute state, persists to `localStorage`, and syncs `[tono-toggle]` DOM attributes.
+- `createTono(config?)` — Returns an isolated instance `{ play, setMuted, isMuted, subscribe, bindDom, presets }`.
+- `setMuted(muted)` — Updates mute state, persists to `localStorage`, notifies `subscribe()` listeners, and syncs `[tono-toggle]` DOM attributes.
 - `isMuted()` — Returns current mute state.
+- `subscribe(listener)` — Subscribes `(muted: boolean) => void` to mute state transitions and returns an unsubscribe cleanup function.
 - `bindDom(root?)` — Attaches delegated event listeners on `root` (defaults to `document`) and returns a cleanup function.
+- `parseTonoAttr(raw)` — Parses a `tono` / `data-tono` attribute string into an event-to-preset map.
 - `TONO_PRESETS` — Frozen tuple of all 8 preset names.
+
+### React (`@roier/tono/react`)
+
+- `useTono(instance?)` — Returns a memoized `{ play, setMuted, isMuted, toggleMuted, presets }` object.
+- `useTonoMuted(instance?)` — Subscribes to mute state via `useSyncExternalStore` (`getServerSnapshot: () => false`) and re-renders whenever `setMuted()` or `[tono-toggle]` updates mute state.
 
 ---
 
 ## Development & Verification
 
 ```bash
-npm run build        # Builds dist/tono.min.js (IIFE) + dist/index.mjs + dist/index.d.ts
-npm run test:unit    # Runs parser, preset, mute & reduced-motion unit tests
-npm run test:browser # Runs headless Chromium E2E test against demo/index.html
-npm test             # Runs build + unit + browser tests
+npm run typecheck    # Runs strict tsc --noEmit across src/
+npm run build        # Builds dist/tono.min.js (<= 2.5 KB gz gate), dist/index.mjs, dist/react.mjs & dist/*.d.ts
+npm run test:unit    # Runs parser, preset, mute, subscribe, React & .d.ts parity unit tests
+npm run test:browser # Runs headless Chromium E2E tests (CDN + live React 19 hooks)
+npm test             # Runs typecheck + build + unit + browser tests
 ```
 
 ---

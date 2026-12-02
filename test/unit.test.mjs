@@ -1,10 +1,23 @@
 import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as coreMod from "../dist/index.mjs";
 import {
   TONO_PRESETS,
   createTono,
+  isMuted as defaultIsMuted,
   parseTonoAttr,
+  setMuted as defaultSetMuted,
+  subscribe as defaultSubscribe,
 } from "../dist/index.mjs";
+import * as reactMod from "../dist/react.mjs";
+import { useTono, useTonoMuted } from "../dist/react.mjs";
+
+const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 function createMockAudioContext() {
   const events = [];
@@ -246,5 +259,188 @@ describe("TONO_PRESETS & createTono", () => {
       globalThis.AudioContext = prevAudio;
       globalThis.matchMedia = prevMatch;
     }
+  });
+
+  it("notifies subscribe() listeners on setMuted() and supports unsubscribe cleanup", () => {
+    const tono = createTono({ storageKey: false, muted: false });
+    const logA = [];
+    const logB = [];
+
+    const unsubA = tono.subscribe((muted) => logA.push(muted));
+    const unsubB = tono.subscribe((muted) => logB.push(muted));
+
+    // Redundant call with same state does not notify
+    tono.setMuted(false);
+    assert.deepEqual(logA, []);
+    assert.deepEqual(logB, []);
+
+    // State change notifies all active subscribers
+    tono.setMuted(true);
+    assert.deepEqual(logA, [true]);
+    assert.deepEqual(logB, [true]);
+
+    // Unsubscribing A stops future notifications to A while B continues receiving them
+    unsubA();
+    tono.setMuted(false);
+    assert.deepEqual(logA, [true]);
+    assert.deepEqual(logB, [true, false]);
+
+    // Unsubscribing B stops notifications to B
+    unsubB();
+    tono.setMuted(true);
+    assert.deepEqual(logB, [true, false]);
+  });
+
+  it("notifies subscribe() listeners when [tono-toggle] is clicked via bindDom()", () => {
+    const prevAudio = globalThis.AudioContext;
+    const prevMatch = globalThis.matchMedia;
+    const { MockAudioContext } = createMockAudioContext();
+    globalThis.AudioContext = MockAudioContext;
+    globalThis.matchMedia = () => ({ matches: false });
+
+    const listeners = new Map();
+    const attrs = new Map();
+    const mockToggle = {
+      setAttribute: (k, v) => attrs.set(k, v),
+      closest: (sel) => (sel.includes("tono-toggle") ? mockToggle : null),
+      matches: () => false,
+    };
+    const mockRoot = {
+      querySelectorAll: () => [mockToggle],
+      addEventListener: (type, fn) => listeners.set(type, fn),
+      removeEventListener: (type) => listeners.delete(type),
+    };
+
+    try {
+      const tono = createTono({ storageKey: false, muted: false });
+      const seen = [];
+      const unsub = tono.subscribe((m) => seen.push(m));
+      const unbind = tono.bindDom(mockRoot);
+
+      listeners.get("click")({ target: mockToggle });
+      listeners.get("click")({ target: mockToggle });
+
+      assert.deepEqual(seen, [true, false]);
+      assert.equal(attrs.get("aria-pressed"), "false");
+
+      unbind();
+      unsub();
+    } finally {
+      globalThis.AudioContext = prevAudio;
+      globalThis.matchMedia = prevMatch;
+    }
+  });
+
+  it("supports top-level subscribe() on the default instance", () => {
+    const prevMuted = defaultIsMuted();
+    const seen = [];
+    const unsub = defaultSubscribe((m) => seen.push(m));
+    try {
+      defaultSetMuted(!prevMuted);
+      defaultSetMuted(prevMuted);
+      assert.deepEqual(seen, [!prevMuted, prevMuted]);
+    } finally {
+      unsub();
+      defaultSetMuted(prevMuted);
+    }
+  });
+});
+
+describe("@roier/tono/react & declaration parity", () => {
+  it("exports useTono and useTonoMuted and matches dist/*.d.ts 1:1", async () => {
+    assert.equal(typeof useTono, "function");
+    assert.equal(typeof useTonoMuted, "function");
+
+    const indexDts = await fs.readFile(
+      path.join(rootDir, "dist/index.d.ts"),
+      "utf8",
+    );
+    const reactDts = await fs.readFile(
+      path.join(rootDir, "dist/react.d.ts"),
+      "utf8",
+    );
+
+    for (const exportName of Object.keys(coreMod)) {
+      assert.match(
+        indexDts,
+        new RegExp(`export declare (const|function) ${exportName}\\b`),
+        `dist/index.d.ts missing declaration for ${exportName}`,
+      );
+    }
+
+    for (const exportName of Object.keys(reactMod)) {
+      assert.match(
+        reactDts,
+        new RegExp(`export declare (const|function) ${exportName}\\b`),
+        `dist/react.d.ts missing declaration for ${exportName}`,
+      );
+    }
+  });
+
+  it("useTono() returns stable memoized controls for default and custom instances", () => {
+    const prevAudio = globalThis.AudioContext;
+    const prevMatch = globalThis.matchMedia;
+    const prevMuted = defaultIsMuted();
+    const { MockAudioContext, events } = createMockAudioContext();
+    globalThis.AudioContext = MockAudioContext;
+    globalThis.matchMedia = () => ({ matches: false });
+
+    try {
+      const capturedDefault = [];
+      function DefaultProbe() {
+        const api = useTono();
+        capturedDefault.push(api);
+        return React.createElement("span", null, api.presets.length);
+      }
+
+      const html1 = renderToStaticMarkup(React.createElement(DefaultProbe));
+      const html2 = renderToStaticMarkup(React.createElement(DefaultProbe));
+      assert.equal(html1, "<span>8</span>");
+      assert.equal(html2, "<span>8</span>");
+      assert.equal(capturedDefault[0], capturedDefault[1]);
+      assert.equal(capturedDefault[0].presets, TONO_PRESETS);
+
+      assert.equal(capturedDefault[0].toggleMuted(), !prevMuted);
+      assert.equal(defaultIsMuted(), !prevMuted);
+      assert.equal(capturedDefault[0].setMuted(prevMuted), prevMuted);
+
+      const custom = createTono({ storageKey: false, muted: false });
+      let capturedCustom = null;
+      function CustomProbe() {
+        capturedCustom = useTono(custom);
+        return React.createElement("span", null, capturedCustom.presets.length);
+      }
+
+      renderToStaticMarkup(React.createElement(CustomProbe));
+      assert.ok(capturedCustom);
+      assert.equal(capturedCustom.play("confirm"), true);
+      assert.equal(events.filter((e) => e.kind === "start").length, 3);
+      assert.equal(capturedCustom.toggleMuted(), true);
+      assert.equal(custom.isMuted(), true);
+      assert.equal(defaultIsMuted(), prevMuted);
+    } finally {
+      defaultSetMuted(prevMuted);
+      globalThis.AudioContext = prevAudio;
+      globalThis.matchMedia = prevMatch;
+    }
+  });
+
+  it("useTonoMuted() returns false safely during SSR via getServerSnapshot", () => {
+    const mutedInstance = createTono({ storageKey: false, muted: true });
+    assert.equal(mutedInstance.isMuted(), true);
+
+    function MutedProbe({ instance }) {
+      const muted = useTonoMuted(instance);
+      return React.createElement("output", null, String(muted));
+    }
+
+    assert.equal(
+      renderToStaticMarkup(React.createElement(MutedProbe, { instance: undefined })),
+      "<output>false</output>",
+    );
+    assert.equal(
+      renderToStaticMarkup(React.createElement(MutedProbe, { instance: mutedInstance })),
+      "<output>false</output>",
+    );
   });
 });

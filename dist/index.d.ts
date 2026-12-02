@@ -1,56 +1,40 @@
-export type TonoPreset =
-  | "hover-tick"
-  | "stage-drop"
-  | "switch"
-  | "zoom-in"
-  | "zoom-out"
-  | "confirm"
-  | "error"
-  | "tap";
-
+export type TonoPreset = "hover-tick" | "stage-drop" | "switch" | "zoom-in" | "zoom-out" | "confirm" | "error" | "tap";
 export type TonoEvent = "hover" | "click" | "focus";
-
 export interface TonoPlayOptions {
-  /** Gain multiplier (default 1) */
-  volume?: number;
-  /** Frequency multiplier (default 1) */
-  pitch?: number;
-  /** Play even if muted or prefers-reduced-motion is enabled */
-  force?: boolean;
+    /** Gain multiplier (default 1) */
+    volume?: number;
+    /** Frequency multiplier (default 1) */
+    pitch?: number;
+    /** Play even if muted or prefers-reduced-motion is enabled */
+    force?: boolean;
 }
-
 export interface TonoConfig {
-  /** Initial mute state (overrides localStorage if explicitly set) */
-  muted?: boolean;
-  /** Global gain multiplier (default 1) */
-  volume?: number;
-  /** Silence automatically when prefers-reduced-motion: reduce (default true) */
-  respectReducedMotion?: boolean;
-  /** Suppress hover presets on touch / coarse-pointer devices to avoid double-firing with click (default true) */
-  ignoreTouchHover?: boolean;
-  /** Minimum ms between hover-tick triggers (default 65) */
-  hoverThrottleMs?: number;
-  /** localStorage key for mute persistence, or false to disable (default "tono:muted") */
-  storageKey?: string | false;
+    /** Initial mute state (overrides localStorage if explicitly set) */
+    muted?: boolean;
+    /** Global gain multiplier (default 1) */
+    volume?: number;
+    /** Silence automatically when prefers-reduced-motion: reduce (default true) */
+    respectReducedMotion?: boolean;
+    /** Suppress hover presets on touch / coarse-pointer devices to avoid double-firing with click (default true) */
+    ignoreTouchHover?: boolean;
+    /** Minimum ms between hover-tick triggers (default 65) */
+    hoverThrottleMs?: number;
+    /** localStorage key for mute persistence, or false to disable (default "tono:muted") */
+    storageKey?: string | false;
 }
-
 export interface TonoInstance {
-  readonly presets: readonly TonoPreset[];
-  play(preset: TonoPreset, opts?: TonoPlayOptions): boolean;
-  setMuted(muted: boolean): boolean;
-  isMuted(): boolean;
-  bindDom(root?: Document | Element): () => void;
+    readonly presets: readonly TonoPreset[];
+    play(preset: TonoPreset, opts?: TonoPlayOptions): boolean;
+    setMuted(muted: boolean): boolean;
+    isMuted(): boolean;
+    subscribe(listener: (muted: boolean) => void): () => void;
+    bindDom(root?: Document | Element): () => void;
 }
-
 export declare const TONO_PRESETS: readonly TonoPreset[];
-export declare function parseTonoAttr(
-  raw: string | null | undefined,
-): Partial<Record<TonoEvent, TonoPreset>>;
+export declare function parseTonoAttr(raw: string | null | undefined): Partial<Record<TonoEvent, TonoPreset>>;
 export declare function createTono(config?: TonoConfig): TonoInstance;
-export declare function play(
-  preset: TonoPreset,
-  opts?: TonoPlayOptions,
-): boolean;
-export declare function setMuted(muted: boolean): boolean;
-export declare function isMuted(): boolean;
-export declare function bindDom(root?: Document | Element): () => void;
+export declare const play: TonoInstance["play"];
+export declare const setMuted: TonoInstance["setMuted"];
+export declare const isMuted: TonoInstance["isMuted"];
+export declare const subscribe: TonoInstance["subscribe"];
+export declare const bindDom: TonoInstance["bindDom"];

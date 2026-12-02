@@ -41,6 +41,7 @@ export interface TonoInstance {
   play(preset: TonoPreset, opts?: TonoPlayOptions): boolean;
   setMuted(muted: boolean): boolean;
   isMuted(): boolean;
+  subscribe(listener: (muted: boolean) => void): () => void;
   bindDom(root?: Document | Element): () => void;
 }
 
@@ -216,6 +217,7 @@ export function createTono(config: TonoConfig = {}): TonoInstance {
   let lastHoverAt = -Infinity;
   const boundRoots = new Set<Document | Element>();
   const cleanups = new Map<Document | Element, () => void>();
+  const listeners = new Set<(muted: boolean) => void>();
 
   function ensureCtx(): AudioContext | null {
     const Ctor = getAudioCtor();
@@ -261,10 +263,23 @@ export function createTono(config: TonoConfig = {}): TonoInstance {
     return muted;
   }
 
+  function subscribe(listener: (muted: boolean) => void): () => void {
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }
+
   function setMuted(next: boolean): boolean {
+    const prev = muted;
     muted = Boolean(next);
     writeStorage(storageKey, muted);
     syncToggleUI();
+    if (muted !== prev) {
+      for (const listener of listeners) {
+        listener(muted);
+      }
+    }
     return muted;
   }
 
@@ -395,6 +410,7 @@ export function createTono(config: TonoConfig = {}): TonoInstance {
     play,
     setMuted,
     isMuted,
+    subscribe,
     bindDom,
   };
 }
@@ -406,5 +422,7 @@ export const play: TonoInstance["play"] = (preset, opts) =>
 export const setMuted: TonoInstance["setMuted"] = (muted) =>
   defaultTono.setMuted(muted);
 export const isMuted: TonoInstance["isMuted"] = () => defaultTono.isMuted();
+export const subscribe: TonoInstance["subscribe"] = (listener) =>
+  defaultTono.subscribe(listener);
 export const bindDom: TonoInstance["bindDom"] = (root) =>
   defaultTono.bindDom(root);
