@@ -4,6 +4,22 @@ All notable changes to **@roier/tono** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-02
+
+### Added
+- **GitHub Actions CI & `< 2.5 KB gz` size gate (`.github/workflows/ci.yml`)**: Runs strict `npm run typecheck`, `npm run build` (enforcing `dist/tono.min.js <= 2560 B` gzipped), `npm run test:unit`, and headless Chromium `npm run test:browser` across Node 20 and 22 on pushes to `main` and pull requests.
+- **Curated sound packs (`editorial`, `mechanical`, `minimal`)**:
+  - Exported strict `TonoPack = "editorial" | "mechanical" | "minimal"` type and `pack?: TonoPack` option on `TonoConfig` (`createTono({ pack: "mechanical" })`).
+  - Added declarative `<script data-tono-pack="mechanical">` support to the CDN drop-in bundle (`dist/tono.min.js` stays at `2.42 KB` gzipped, under the `2.5 KB` gate).
+- **Custom preset registration (`registerPreset`)**:
+  - Exported `TonoToneSpec` and added `registerPreset(name: string, tones: readonly TonoToneSpec[]): void` on `TonoInstance`, top-level ESM exports, and `window.Tono`.
+  - Registered presets work both programmatically via `play(name)` and declaratively via `tono="..."` / `data-tono="..."` when bound with `bindDom()`.
+- **Web Audio & `AudioContext` lifecycle hardening**:
+  - Recovers Safari/iOS `"interrupted"` `AudioContext` state alongside `"suspended"` (and recreates `"closed"` contexts cleanly) in `ensureCtx()`.
+  - Disconnects both `OscillatorNode` and `GainNode` in `osc.onended` so rapid interaction bursts never leak audio graph nodes.
+  - Suspends/resumes the active `AudioContext` automatically on `document.visibilitychange` when bound via `bindDom()` and removes the listener cleanly on `unbind()`.
+- **Expanded accessibility & lifecycle test suites**: Added unit tests for all 3 sound packs, `registerPreset()`, `"interrupted"` recovery, `osc.onended` disconnect cleanup, and `visibilitychange` suspend/resume, plus headless Chromium tests for real `Tab`/`Shift+Tab` keyboard focus triggers, dynamic `prefers-reduced-motion: reduce` emulation toggling, simultaneous multi-`[tono-toggle]` sync, and `<script data-tono-pack="mechanical">`.
+
 ## [1.1.0] - 2026-12-02
 
 ### Added

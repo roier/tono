@@ -1,80 +1,70 @@
 // src/index.ts
+var PACK_PROFILES = {
+  editorial: [1, 1, 1],
+  mechanical: [1.25, 0.58, 1.15, "triangle"],
+  minimal: [0.88, 0.72, 0.55, "sine"]
+};
 var PRESET_RECIPES = {
   "hover-tick": [{ f0: 820, f1: 620, d: 0.028, g: 0.022, t: "triangle" }],
   "stage-drop": [
     { f0: 190, f1: 95, d: 0.09, g: 0.05, t: "triangle" },
-    { f0: 540, f1: 760, d: 0.12, g: 0.032, t: "sine", w: 0.045 }
+    { f0: 540, f1: 760, d: 0.12, g: 0.032, w: 0.045 }
   ],
-  switch: [{ f0: 587, f1: 740, d: 0.065, g: 0.032, t: "sine" }],
-  "zoom-in": [{ f0: 440, f1: 660, d: 0.11, g: 0.042, t: "sine" }],
-  "zoom-out": [{ f0: 520, f1: 330, d: 0.095, g: 0.036, t: "sine" }],
+  switch: [{ f0: 587, f1: 740, d: 0.065, g: 0.032 }],
+  "zoom-in": [{ f0: 440, f1: 660, d: 0.11, g: 0.042 }],
+  "zoom-out": [{ f0: 520, f1: 330, d: 0.095, g: 0.036 }],
   confirm: [
-    { f0: 523.25, f1: 523.25, d: 0.24, g: 0.026, t: "sine", w: 0 },
-    { f0: 659.25, f1: 659.25, d: 0.24, g: 0.024, t: "sine", w: 0.055 },
-    { f0: 783.99, f1: 783.99, d: 0.28, g: 0.024, t: "sine", w: 0.11 }
+    { f0: 523.25, f1: 523.25, d: 0.24, g: 0.026 },
+    { f0: 659.25, f1: 659.25, d: 0.24, g: 0.024, w: 0.055 },
+    { f0: 783.99, f1: 783.99, d: 0.28, g: 0.024, w: 0.11 }
   ],
   error: [
-    { f0: 240, f1: 165, d: 0.075, g: 0.038, t: "triangle", w: 0 },
+    { f0: 240, f1: 165, d: 0.075, g: 0.038, t: "triangle" },
     { f0: 185, f1: 130, d: 0.09, g: 0.032, t: "triangle", w: 0.085 }
   ],
   tap: [
     { f0: 320, f1: 180, d: 0.038, g: 0.035, t: "triangle" },
-    { f0: 140, f1: 90, d: 0.045, g: 0.024, t: "sine" }
+    { f0: 140, f1: 90, d: 0.045, g: 0.024 }
   ]
 };
 var TONO_PRESETS = Object.freeze(Object.keys(PRESET_RECIPES));
 var PRESET_SET = new Set(TONO_PRESETS);
 var ATTR_SELECTOR = "[tono],[data-tono]";
 var TOGGLE_SELECTOR = "[tono-toggle],[data-tono-toggle]";
-function parseTonoAttr(raw) {
+function parseAttr(raw, extra) {
   const map = {};
   if (!raw)
     return map;
-  const tokens = raw.trim().split(/[\s,;]+/);
-  for (const token of tokens) {
-    if (!token)
-      continue;
+  for (const token of raw.trim().split(/[\s,;]+/)) {
     const colonIdx = token.indexOf(":");
+    const ev = colonIdx > 0 ? token.slice(0, colonIdx).toLowerCase() : "";
+    const preset = (colonIdx !== -1 ? token.slice(colonIdx + 1) : token).toLowerCase();
+    if (!preset || !PRESET_SET.has(preset) && !extra?.has(preset))
+      continue;
     if (colonIdx !== -1) {
-      const ev = token.slice(0, colonIdx).toLowerCase();
-      const preset = token.slice(colonIdx + 1).toLowerCase();
-      if ((ev === "hover" || ev === "click" || ev === "focus") && PRESET_SET.has(preset)) {
+      if (ev === "hover" || ev === "click" || ev === "focus")
         map[ev] = preset;
-      }
     } else {
-      const preset = token.toLowerCase();
-      if (PRESET_SET.has(preset)) {
-        const ev = preset === "hover-tick" ? "hover" : "click";
-        map[ev] = preset;
-      }
+      map[preset === "hover-tick" ? "hover" : "click"] = preset;
     }
   }
   return map;
 }
-function getAudioCtor() {
-  if (typeof globalThis === "undefined")
-    return null;
-  const g = globalThis;
-  return g.AudioContext || g.webkitAudioContext || null;
+function parseTonoAttr(raw) {
+  return parseAttr(raw);
+}
+function getDoc() {
+  return typeof document !== "undefined" ? document : null;
 }
 function matchQuery(query) {
-  if (typeof globalThis === "undefined" || typeof globalThis.matchMedia !== "function") {
-    return false;
-  }
   try {
-    return globalThis.matchMedia(query).matches;
+    return globalThis.matchMedia?.(query).matches ?? false;
   } catch {
     return false;
   }
 }
-function prefersReducedMotion() {
-  return matchQuery("(prefers-reduced-motion: reduce)");
-}
-function isCoarsePointer() {
-  return matchQuery("(pointer: coarse)");
-}
 function readStorage(key) {
-  if (!key || typeof globalThis === "undefined")
+  if (!key)
     return null;
   try {
     const val = globalThis.localStorage?.getItem(key);
@@ -85,32 +75,41 @@ function readStorage(key) {
   } catch {}
   return null;
 }
-function writeStorage(key, muted) {
-  if (!key || typeof globalThis === "undefined")
-    return;
+function callCtx(ctx, method) {
   try {
-    globalThis.localStorage?.setItem(key, muted ? "true" : "false");
+    ctx[method]?.()?.catch?.(() => {});
   } catch {}
 }
-function scheduleTone(ctx, spec, volume, pitch) {
-  const now = ctx.currentTime + (spec.w || 0);
+function closestEl(target, selector) {
+  const el = target;
+  return el && typeof el.closest === "function" ? el.closest(selector) : null;
+}
+function scheduleTone(ctx, spec, volume, pitch, pack) {
+  const [pm, dm, gm, wave] = pack;
+  const d = Math.max(0.012, spec.d * dm);
+  const now = ctx.currentTime + (spec.w || 0) * dm;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  const peak = Math.max(0.0002, spec.g * volume);
-  const f0 = Math.max(20, spec.f0 * pitch);
-  const f1 = Math.max(20, spec.f1 * pitch);
-  osc.type = spec.t || "sine";
+  const peak = Math.max(0.0002, spec.g * gm * volume);
+  const f0 = Math.max(20, spec.f0 * pm * pitch);
+  const f1 = Math.max(20, spec.f1 * pm * pitch);
+  osc.type = wave || spec.t || "sine";
   osc.frequency.setValueAtTime(f0, now);
-  if (f0 !== f1) {
-    osc.frequency.exponentialRampToValueAtTime(f1, now + spec.d);
-  }
+  if (f0 !== f1)
+    osc.frequency.exponentialRampToValueAtTime(f1, now + d);
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(peak, now + Math.min(0.012, spec.d * 0.25));
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + spec.d);
+  gain.gain.linearRampToValueAtTime(peak, now + Math.min(0.012, d * 0.25));
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + d);
   osc.connect(gain);
   gain.connect(ctx.destination);
+  osc.onended = () => {
+    try {
+      osc.disconnect();
+      gain.disconnect();
+    } catch {}
+  };
   osc.start(now);
-  osc.stop(now + spec.d + 0.012);
+  osc.stop(now + d + 0.012);
 }
 function createTono(config = {}) {
   const storageKey = config.storageKey === undefined ? "tono:muted" : config.storageKey;
@@ -118,43 +117,46 @@ function createTono(config = {}) {
   const ignoreTouchHover = config.ignoreTouchHover !== false;
   const baseVolume = config.volume ?? 1;
   const hoverThrottleMs = config.hoverThrottleMs ?? 65;
+  const packKey = config.pack?.trim().toLowerCase();
+  const pack = packKey && PACK_PROFILES[packKey] || PACK_PROFILES.editorial;
   const stored = readStorage(storageKey);
-  let muted = config.muted !== undefined ? config.muted : stored !== null ? stored : false;
+  let muted = config.muted ?? stored ?? false;
   let audioCtx = null;
   let lastHoverAt = -Infinity;
   const boundRoots = new Set;
   const cleanups = new Map;
   const listeners = new Set;
+  const customPresets = new Map;
+  function resumeCtx(ctx) {
+    const state = ctx.state;
+    if (state === "suspended" || state === "interrupted") {
+      callCtx(ctx, "resume");
+    }
+  }
   function ensureCtx() {
-    const Ctor = getAudioCtor();
+    const g = globalThis;
+    const Ctor = g.AudioContext || g.webkitAudioContext;
     if (!Ctor)
       return null;
-    if (!audioCtx) {
+    if (!audioCtx || audioCtx.state === "closed") {
       audioCtx = new Ctor;
     }
-    if (audioCtx.state === "suspended") {
-      try {
-        audioCtx.resume().catch(() => {});
-      } catch {}
-    }
+    resumeCtx(audioCtx);
     return audioCtx;
   }
   function syncToggleUI(scope) {
-    const roots = scope ? [scope] : boundRoots.size > 0 ? Array.from(boundRoots) : typeof document !== "undefined" ? [document] : [];
-    const val = muted ? "true" : "false";
+    const doc = getDoc();
+    const roots = scope ? [scope] : boundRoots.size > 0 ? Array.from(boundRoots) : doc ? [doc] : [];
+    const val = String(muted);
     for (const root of roots) {
       if ("querySelectorAll" in root) {
-        const toggles = root.querySelectorAll(TOGGLE_SELECTOR);
-        for (let i = 0;i < toggles.length; i++) {
-          const el = toggles[i];
+        for (const el of root.querySelectorAll(TOGGLE_SELECTOR)) {
           el.setAttribute("aria-pressed", val);
           el.setAttribute("data-tono-muted", val);
         }
       }
     }
-    if (typeof document !== "undefined" && document.documentElement) {
-      document.documentElement.setAttribute("data-tono-muted", val);
-    }
+    doc?.documentElement?.setAttribute("data-tono-muted", val);
   }
   function isMuted() {
     return muted;
@@ -165,29 +167,39 @@ function createTono(config = {}) {
       listeners.delete(listener);
     };
   }
+  function registerPreset(name, tones) {
+    const key = name.trim().toLowerCase();
+    if (key && tones.length > 0)
+      customPresets.set(key, tones.slice());
+  }
   function setMuted(next) {
     const prev = muted;
     muted = Boolean(next);
-    writeStorage(storageKey, muted);
+    if (storageKey) {
+      try {
+        globalThis.localStorage?.setItem(storageKey, String(muted));
+      } catch {}
+    }
     syncToggleUI();
     if (muted !== prev) {
-      for (const listener of listeners) {
+      for (const listener of listeners)
         listener(muted);
-      }
     }
     return muted;
   }
   function play(preset, opts = {}) {
-    const recipe = PRESET_RECIPES[preset];
+    const key = preset.toLowerCase();
+    const recipe = customPresets.get(key) ?? (PRESET_SET.has(key) ? PRESET_RECIPES[key] : undefined);
     if (!recipe)
       return false;
     if (!opts.force) {
       if (muted)
         return false;
-      if (respectReducedMotion && prefersReducedMotion())
+      if (respectReducedMotion && matchQuery("(prefers-reduced-motion: reduce)")) {
         return false;
+      }
     }
-    if (preset === "hover-tick" && !opts.force) {
+    if (key === "hover-tick" && !opts.force) {
       const now = typeof performance !== "undefined" ? performance.now() : Date.now();
       if (now - lastHoverAt < hoverThrottleMs)
         return false;
@@ -200,17 +212,15 @@ function createTono(config = {}) {
     const pitch = opts.pitch ?? 1;
     if (volume <= 0)
       return false;
-    for (let i = 0;i < recipe.length; i++) {
-      scheduleTone(ctx, recipe[i], volume, pitch);
-    }
+    for (const tone of recipe)
+      scheduleTone(ctx, tone, volume, pitch, pack);
     return true;
   }
   function getAttrSpec(el) {
-    const raw = el.getAttribute("tono") ?? el.getAttribute("data-tono");
-    return parseTonoAttr(raw);
+    return parseAttr(el.getAttribute("tono") ?? el.getAttribute("data-tono"), customPresets);
   }
   function bindDom(root) {
-    const target = root ?? (typeof document !== "undefined" ? document : null);
+    const target = root ?? getDoc();
     if (!target)
       return () => {};
     const existing = cleanups.get(target);
@@ -223,69 +233,64 @@ function createTono(config = {}) {
         ensureCtx();
     };
     const onClick = (ev) => {
-      const node = ev.target;
-      if (!node || typeof node.closest !== "function")
-        return;
-      const toggleEl = node.closest(TOGGLE_SELECTOR);
+      const toggleEl = closestEl(ev.target, TOGGLE_SELECTOR);
       if (toggleEl) {
-        const nextMuted = setMuted(!muted);
-        if (!nextMuted && !toggleEl.matches(ATTR_SELECTOR)) {
+        if (!setMuted(!muted) && !toggleEl.matches(ATTR_SELECTOR)) {
           play("switch");
         }
         return;
       }
-      const el = node.closest(ATTR_SELECTOR);
-      if (!el)
-        return;
-      const spec = getAttrSpec(el);
-      if (spec.click)
-        play(spec.click);
+      const el = closestEl(ev.target, ATTR_SELECTOR);
+      const clickPreset = el && getAttrSpec(el).click;
+      if (clickPreset)
+        play(clickPreset);
     };
     const onPointerOver = (ev) => {
       const pe = ev;
-      if (ignoreTouchHover && (pe.pointerType === "touch" || pe.pointerType !== "mouse" && pe.pointerType !== "pen" && isCoarsePointer())) {
+      if (ignoreTouchHover && (pe.pointerType === "touch" || pe.pointerType !== "mouse" && pe.pointerType !== "pen" && matchQuery("(pointer: coarse)"))) {
         return;
       }
-      const node = pe.target;
-      if (!node || typeof node.closest !== "function")
+      const el = closestEl(pe.target, ATTR_SELECTOR);
+      if (!el || closestEl(pe.relatedTarget, ATTR_SELECTOR) === el)
         return;
-      const el = node.closest(ATTR_SELECTOR);
-      if (!el)
-        return;
-      const related = pe.relatedTarget;
-      if (related && typeof related.closest === "function") {
-        if (related.closest(ATTR_SELECTOR) === el)
-          return;
-      }
-      const spec = getAttrSpec(el);
-      if (spec.hover)
-        play(spec.hover);
+      const hoverPreset = getAttrSpec(el).hover;
+      if (hoverPreset)
+        play(hoverPreset);
     };
     const onFocusIn = (ev) => {
-      const node = ev.target;
-      if (!node || typeof node.closest !== "function")
+      const el = closestEl(ev.target, ATTR_SELECTOR);
+      const focusPreset = el && getAttrSpec(el).focus;
+      if (focusPreset)
+        play(focusPreset);
+    };
+    const visDoc = "visibilityState" in target ? target : target.ownerDocument ?? getDoc();
+    const onVisibilityChange = () => {
+      if (!audioCtx || !visDoc)
         return;
-      const el = node.closest(ATTR_SELECTOR);
-      if (!el)
-        return;
-      const spec = getAttrSpec(el);
-      if (spec.focus)
-        play(spec.focus);
+      if (visDoc.visibilityState === "hidden") {
+        if (audioCtx.state === "running")
+          callCtx(audioCtx, "suspend");
+      } else if (!muted) {
+        resumeCtx(audioCtx);
+      }
     };
     const unlockOpts = { capture: true, passive: true };
-    target.addEventListener("pointerdown", unlock, unlockOpts);
-    target.addEventListener("keydown", unlock, unlockOpts);
-    target.addEventListener("touchstart", unlock, unlockOpts);
-    target.addEventListener("click", onClick);
-    target.addEventListener("pointerover", onPointerOver);
-    target.addEventListener("focusin", onFocusIn);
+    const bindings = [
+      [target, "pointerdown", unlock, unlockOpts],
+      [target, "keydown", unlock, unlockOpts],
+      [target, "touchstart", unlock, unlockOpts],
+      [target, "click", onClick],
+      [target, "pointerover", onPointerOver],
+      [target, "focusin", onFocusIn]
+    ];
+    if (visDoc && typeof visDoc.addEventListener === "function") {
+      bindings.push([visDoc, "visibilitychange", onVisibilityChange]);
+    }
+    for (const [t, k, fn, o] of bindings)
+      t.addEventListener(k, fn, o);
     const unbind = () => {
-      target.removeEventListener("pointerdown", unlock, unlockOpts);
-      target.removeEventListener("keydown", unlock, unlockOpts);
-      target.removeEventListener("touchstart", unlock, unlockOpts);
-      target.removeEventListener("click", onClick);
-      target.removeEventListener("pointerover", onPointerOver);
-      target.removeEventListener("focusin", onFocusIn);
+      for (const [t, k, fn, o] of bindings)
+        t.removeEventListener(k, fn, o);
       boundRoots.delete(target);
       cleanups.delete(target);
     };
@@ -295,18 +300,23 @@ function createTono(config = {}) {
   return {
     presets: TONO_PRESETS,
     play,
+    registerPreset,
     setMuted,
     isMuted,
     subscribe,
     bindDom
   };
 }
-var defaultTono = createTono();
-var play = (preset, opts) => defaultTono.play(preset, opts);
-var setMuted = (muted) => defaultTono.setMuted(muted);
-var isMuted = () => defaultTono.isMuted();
-var subscribe = (listener) => defaultTono.subscribe(listener);
-var bindDom = (root) => defaultTono.bindDom(root);
+var defaultTono;
+function getDefault() {
+  return defaultTono ??= createTono();
+}
+var play = (preset, opts) => getDefault().play(preset, opts);
+var registerPreset = (name, tones) => getDefault().registerPreset(name, tones);
+var setMuted = (muted) => getDefault().setMuted(muted);
+var isMuted = () => getDefault().isMuted();
+var subscribe = (listener) => getDefault().subscribe(listener);
+var bindDom = (root) => getDefault().bindDom(root);
 export {
   TONO_PRESETS,
   bindDom,
@@ -314,6 +324,7 @@ export {
   isMuted,
   parseTonoAttr,
   play,
+  registerPreset,
   setMuted,
   subscribe
 };

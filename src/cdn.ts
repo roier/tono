@@ -1,36 +1,27 @@
-import {
-  TONO_PRESETS,
-  bindDom,
-  createTono,
-  isMuted,
-  parseTonoAttr,
-  play,
-  setMuted,
-  subscribe,
-} from "./index.js";
-
-const api = {
-  play,
-  createTono,
-  setMuted,
-  isMuted,
-  subscribe,
-  bindDom,
-  parseTonoAttr,
-  TONO_PRESETS,
-};
+import { TONO_PRESETS, createTono, parseTonoAttr } from "./index.js";
+import type { TonoPack } from "./index.js";
 
 if (typeof window !== "undefined") {
-  (window as unknown as { Tono?: typeof api }).Tono = api;
   const script = document.currentScript;
-  const manual = script?.hasAttribute("data-tono-manual");
-  if (!manual) {
+  const rawPack = script?.getAttribute("data-tono-pack");
+  const instance = createTono(rawPack ? { pack: rawPack as TonoPack } : {});
+  const api = {
+    ...instance,
+    createTono,
+    parseTonoAttr,
+    TONO_PRESETS,
+  };
+
+  (window as unknown as { Tono?: typeof api }).Tono = api;
+  if (!script?.hasAttribute("data-tono-manual")) {
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", () => bindDom(document), {
-        once: true,
-      });
+      document.addEventListener(
+        "DOMContentLoaded",
+        () => instance.bindDom(document),
+        { once: true },
+      );
     } else {
-      bindDom(document);
+      instance.bindDom(document);
     }
   }
 }

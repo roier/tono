@@ -3,6 +3,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/roier/tono/actions/workflows/ci.yml"><img src="https://github.com/roier/tono/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+</p>
+
+<p align="center">
   <a href="https://lab.roier.systems/tono"><strong>Live Interactive Playground</strong></a>
   &nbsp;&middot;&nbsp;
   <a href="https://blog.roier.systems/tono-tactile-web-audio-ui-kit"><strong>How It Was Built (Engineering Story)</strong></a>
@@ -14,7 +18,7 @@
 
 **Tactile Web Audio micro-sound UI kit — 1-line CDN + HTML attributes, ESM, or React hooks, 0 KB external audio assets.**
 
-Tono synthesizes subtle, physical UI micro-sounds directly in the browser using the native Web Audio API. No `.mp3` files, no network waterfalls, no runtime dependencies, strict TypeScript declarations, and **`~2.2 KB` gzipped**.
+Tono synthesizes subtle, physical UI micro-sounds directly in the browser using the native Web Audio API. No `.mp3` files, no network waterfalls, no runtime dependencies, strict TypeScript declarations, and **`~2.4 KB` gzipped**.
 
 > Try every preset live at **[lab.roier.systems/tono](https://lab.roier.systems/tono)** or read the engineering deep dive: **[How Tono Was Built](https://blog.roier.systems/tono-tactile-web-audio-ui-kit)**.
 
@@ -25,7 +29,13 @@ Tono synthesizes subtle, physical UI micro-sounds directly in the browser using 
 Add one `<script>` tag and annotate any element with `tono="..."` or `data-tono="..."`:
 
 ```html
-<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.1.0/dist/tono.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.2.0/dist/tono.min.js"></script>
+```
+
+Choose a curated sound pack (`editorial`, `mechanical`, or `minimal`) directly on the script tag:
+
+```html
+<script defer data-tono-pack="mechanical" src="https://cdn.jsdelivr.net/gh/roier/tono@1.2.0/dist/tono.min.js"></script>
 ```
 
 ### HTML Attribute Ergonomics
@@ -51,7 +61,7 @@ Add one `<script>` tag and annotate any element with `tono="..."` or `data-tono=
 
 ### Automatic Restraint
 
-- **Gesture unlock**: Resumes `AudioContext` cleanly on the first pointer, keyboard, or touch gesture.
+- **Gesture unlock & iOS recovery**: Resumes `AudioContext` cleanly on the first pointer, keyboard, or touch gesture, recovers Safari/iOS `"interrupted"` states automatically, disconnects oscillator/gain nodes on `osc.onended`, and suspends/resumes cleanly on `document.visibilitychange`.
 - **Reduced motion**: Automatically silences when `prefers-reduced-motion: reduce` is enabled (unless explicitly overridden).
 - **Touch hover guard**: Automatically suppresses `hover` presets on touch / `(pointer: coarse)` taps so mobile buttons never double-fire `hover` + `click` sounds (opt out via `createTono({ ignoreTouchHover: false })`).
 - **Persistent mute**: Clicking any `[tono-toggle]` or `[data-tono-toggle]` toggles mute, saves to `localStorage` (`tono:muted`), notifies `subscribe()` listeners, and updates `aria-pressed` + `data-tono-muted` on every toggle button and `<html>`.
@@ -69,6 +79,7 @@ npm install github:roier/tono
 import {
   play,
   createTono,
+  registerPreset,
   setMuted,
   isMuted,
   subscribe,
@@ -79,6 +90,13 @@ import {
 // Trigger a preset directly
 play("stage-drop");
 play("confirm", { volume: 0.8, pitch: 1.05 });
+
+// Register a custom branded micro-sound (works with play() and tono="..." attributes)
+registerPreset("brand-chime", [
+  { f0: 520, f1: 780, d: 0.06, g: 0.03, t: "sine" },
+  { f0: 780, f1: 1040, d: 0.08, g: 0.022, t: "triangle", w: 0.04 },
+]);
+play("brand-chime");
 
 // Delegate HTML attributes inside a specific container
 const unbind = bindDom(document.querySelector("#app")!);
@@ -91,8 +109,9 @@ setMuted(true);
 console.log(isMuted()); // true
 unsubscribe();
 
-// Or create an isolated instance with custom defaults
+// Or create an isolated instance with a curated sound pack
 const studio = createTono({
+  pack: "mechanical", // "editorial" (default) | "mechanical" | "minimal"
   volume: 0.75,
   hoverThrottleMs: 80,
   respectReducedMotion: true,
@@ -144,20 +163,29 @@ Both `useTono(instance?)` and `useTonoMuted(instance?)` also accept a custom `To
 | `error` | `click` | Muted double downward triangle bump | Validation errors, blocked actions |
 | `tap` | `click` | Soft dual-body mechanical tap | Secondary buttons, pills, chips |
 
+### Sound Packs (`TonoPack`)
+
+| Pack | Character | Usage |
+| :--- | :--- | :--- |
+| `editorial` *(default)* | Balanced warm triangle + sine editorial cues | `createTono({ pack: "editorial" })` / default CDN |
+| `mechanical` | Crisper, shorter, higher-pitched tactile clicks | `createTono({ pack: "mechanical" })` / `<script data-tono-pack="mechanical">` |
+| `minimal` | Ultra-soft muted pure sine micro-cues | `createTono({ pack: "minimal" })` / `<script data-tono-pack="minimal">` |
+
 ---
 
 ## API Reference
 
 ### Core (`@roier/tono`)
 
-- `play(preset, opts?)` — Synthesizes a preset. `opts`: `{ volume?: number; pitch?: number; force?: boolean }`.
-- `createTono(config?)` — Returns an isolated instance `{ play, setMuted, isMuted, subscribe, bindDom, presets }`.
+- `play(preset, opts?)` — Synthesizes a built-in or custom registered preset. `opts`: `{ volume?: number; pitch?: number; force?: boolean }`.
+- `registerPreset(name, tones)` — Registers a custom multi-tone preset (`readonly TonoToneSpec[]`) usable via `play(name)` and `tono="..."` attributes.
+- `createTono(config?)` — Returns an isolated instance `{ play, registerPreset, setMuted, isMuted, subscribe, bindDom, presets }`. Supports `pack?: "editorial" | "mechanical" | "minimal"`.
 - `setMuted(muted)` — Updates mute state, persists to `localStorage`, notifies `subscribe()` listeners, and syncs `[tono-toggle]` DOM attributes.
 - `isMuted()` — Returns current mute state.
 - `subscribe(listener)` — Subscribes `(muted: boolean) => void` to mute state transitions and returns an unsubscribe cleanup function.
-- `bindDom(root?)` — Attaches delegated event listeners on `root` (defaults to `document`) and returns a cleanup function.
+- `bindDom(root?)` — Attaches delegated event listeners (including `visibilitychange` suspend/resume) on `root` (defaults to `document`) and returns a cleanup function.
 - `parseTonoAttr(raw)` — Parses a `tono` / `data-tono` attribute string into an event-to-preset map.
-- `TONO_PRESETS` — Frozen tuple of all 8 preset names.
+- `TONO_PRESETS` — Frozen tuple of all 8 built-in preset names.
 
 ### React (`@roier/tono/react`)
 

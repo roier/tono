@@ -1,6 +1,6 @@
 {
   "name": "@roier/tono",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Tactile Web Audio micro-sound UI kit — 1-line CDN + HTML attribute or ESM, 0 KB audio assets",
   "license": "MIT",
   "author": "Roier <https://lab.roier.systems>",

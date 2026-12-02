@@ -1,5 +1,20 @@
 export type TonoPreset = "hover-tick" | "stage-drop" | "switch" | "zoom-in" | "zoom-out" | "confirm" | "error" | "tap";
+export type TonoPack = "editorial" | "mechanical" | "minimal";
 export type TonoEvent = "hover" | "click" | "focus";
+export interface TonoToneSpec {
+    /** Start frequency (Hz) */
+    f0: number;
+    /** End frequency (Hz) */
+    f1: number;
+    /** Duration (seconds) */
+    d: number;
+    /** Peak gain */
+    g: number;
+    /** Oscillator waveform */
+    t?: OscillatorType;
+    /** Delay offset (seconds) */
+    w?: number;
+}
 export interface TonoPlayOptions {
     /** Gain multiplier (default 1) */
     volume?: number;
@@ -13,6 +28,8 @@ export interface TonoConfig {
     muted?: boolean;
     /** Global gain multiplier (default 1) */
     volume?: number;
+    /** Acoustic sound pack profile (default "editorial") */
+    pack?: TonoPack;
     /** Silence automatically when prefers-reduced-motion: reduce (default true) */
     respectReducedMotion?: boolean;
     /** Suppress hover presets on touch / coarse-pointer devices to avoid double-firing with click (default true) */
@@ -24,7 +41,8 @@ export interface TonoConfig {
 }
 export interface TonoInstance {
     readonly presets: readonly TonoPreset[];
-    play(preset: TonoPreset, opts?: TonoPlayOptions): boolean;
+    play(preset: TonoPreset | (string & {}), opts?: TonoPlayOptions): boolean;
+    registerPreset(name: string, tones: readonly TonoToneSpec[]): void;
     setMuted(muted: boolean): boolean;
     isMuted(): boolean;
     subscribe(listener: (muted: boolean) => void): () => void;
@@ -34,6 +52,7 @@ export declare const TONO_PRESETS: readonly TonoPreset[];
 export declare function parseTonoAttr(raw: string | null | undefined): Partial<Record<TonoEvent, TonoPreset>>;
 export declare function createTono(config?: TonoConfig): TonoInstance;
 export declare const play: TonoInstance["play"];
+export declare const registerPreset: TonoInstance["registerPreset"];
 export declare const setMuted: TonoInstance["setMuted"];
 export declare const isMuted: TonoInstance["isMuted"];
 export declare const subscribe: TonoInstance["subscribe"];

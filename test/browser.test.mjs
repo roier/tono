@@ -445,4 +445,293 @@ describe("Tono CDN browser integration (Chromium)", () => {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("handles keyboard Tab/Shift+Tab focus triggers, dynamic prefers-reduced-motion, and multi-toggle sync", async () => {
+    const chromePath = findChromeBinary();
+    assert.ok(chromePath, "Chromium binary not found for browser test");
+
+    const a11yHtml = `<!doctype html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <script defer src="/dist/tono.min.js"></script>
+        </head>
+        <body>
+          <button id="focus-a" type="button" tono="focus:switch click:confirm">First</button>
+          <button id="focus-b" type="button" data-tono="focus:tap">Second</button>
+          <button id="focus-plain" type="button">Plain</button>
+          <button id="toggle-1" type="button" tono-toggle>Mute 1</button>
+          <button id="toggle-2" type="button" data-tono-toggle>Mute 2</button>
+          <button id="toggle-3" type="button" tono-toggle>Mute 3</button>
+        </body>
+      </html>`;
+
+    const { server, url } = await startStaticServer({
+      "/a11y.html": { mime: "text/html; charset=utf-8", body: a11yHtml },
+    });
+    const cdp = await launchChromiumCdp(chromePath);
+    const consoleErrors = [];
+    const pageErrors = [];
+
+    const pressTab = async (shift = false) => {
+      const modifiers = shift ? 8 : 0;
+      await cdp.send("Input.dispatchKeyEvent", {
+        type: "rawKeyDown",
+        key: "Tab",
+        code: "Tab",
+        windowsVirtualKeyCode: 9,
+        nativeVirtualKeyCode: 9,
+        modifiers,
+      });
+      await cdp.send("Input.dispatchKeyEvent", {
+        type: "keyUp",
+        key: "Tab",
+        code: "Tab",
+        windowsVirtualKeyCode: 9,
+        nativeVirtualKeyCode: 9,
+        modifiers,
+      });
+    };
+
+    try {
+      await cdp.send("Page.enable");
+      await cdp.send("Runtime.enable");
+
+      cdp.on("Runtime.exceptionThrown", (p) => {
+        pageErrors.push(p.exceptionDetails?.text || "exception");
+      });
+      cdp.on("Runtime.consoleAPICalled", (p) => {
+        if (p.type === "error") {
+          consoleErrors.push(p.args.map((a) => a.value || a.description).join(" "));
+        }
+      });
+
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `
+          window.__tonoOscs = [];
+          const OrigCtx = window.AudioContext || window.webkitAudioContext;
+          if (OrigCtx) {
+            const origCreateOsc = OrigCtx.prototype.createOscillator;
+            OrigCtx.prototype.createOscillator = function () {
+              const osc = origCreateOsc.apply(this, arguments);
+              const origStart = osc.start;
+              osc.start = function () {
+                window.__tonoOscs.push({ type: osc.type });
+                return origStart.apply(this, arguments);
+              };
+              return osc;
+            };
+          }
+        `,
+      });
+
+      const loaded = new Promise((resolve) => cdp.on("Page.loadEventFired", resolve));
+      await cdp.send("Page.navigate", { url: `${url}/a11y.html` });
+      await loaded;
+
+      // 1. Real Tab / Shift+Tab navigation triggers focus presets
+      await pressTab(false); // focuses #focus-a -> switch (1 osc)
+      const step1 = await cdp.evaluate(
+        `({ active: document.activeElement?.id, count: window.__tonoOscs.length })`,
+      );
+      assert.deepEqual(step1, { active: "focus-a", count: 1 });
+
+      await pressTab(false); // focuses #focus-b -> tap (2 oscs)
+      const step2 = await cdp.evaluate(
+        `({ active: document.activeElement?.id, count: window.__tonoOscs.length })`,
+      );
+      assert.deepEqual(step2, { active: "focus-b", count: 3 });
+
+      await pressTab(false); // focuses #focus-plain -> no tono (0 new oscs)
+      const step3 = await cdp.evaluate(
+        `({ active: document.activeElement?.id, count: window.__tonoOscs.length })`,
+      );
+      assert.deepEqual(step3, { active: "focus-plain", count: 3 });
+
+      await pressTab(true); // Shift+Tab back to #focus-b -> tap (2 oscs)
+      const step4 = await cdp.evaluate(
+        `({ active: document.activeElement?.id, count: window.__tonoOscs.length })`,
+      );
+      assert.deepEqual(step4, { active: "focus-b", count: 5 });
+
+      await pressTab(true); // Shift+Tab back to #focus-a -> switch (1 osc)
+      const step5 = await cdp.evaluate(
+        `({ active: document.activeElement?.id, count: window.__tonoOscs.length })`,
+      );
+      assert.deepEqual(step5, { active: "focus-a", count: 6 });
+
+      // 2. Dynamic prefers-reduced-motion: reduce emulation silences & restores live
+      await cdp.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+      });
+      const reducedResult = await cdp.evaluate(`(() => {
+        const before = window.__tonoOscs.length;
+        const matchesReduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        document.getElementById('focus-a').click();
+        const afterClick = window.__tonoOscs.length;
+        const forcedOk = window.Tono.play('confirm', { force: true });
+        const afterForced = window.__tonoOscs.length;
+        return { matchesReduce, silenced: before === afterClick, forcedOk, forcedAdded: afterForced - afterClick };
+      })()`);
+      assert.deepEqual(reducedResult, {
+        matchesReduce: true,
+        silenced: true,
+        forcedOk: true,
+        forcedAdded: 3,
+      });
+
+      // Restore prefers-reduced-motion: no-preference -> audio resumes immediately
+      await cdp.send("Emulation.setEmulatedMedia", {
+        features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+      });
+      const restoredResult = await cdp.evaluate(`(() => {
+        const before = window.__tonoOscs.length;
+        document.getElementById('focus-a').click();
+        return {
+          matchesReduce: matchMedia('(prefers-reduced-motion: reduce)').matches,
+          added: window.__tonoOscs.length - before,
+        };
+      })()`);
+      assert.deepEqual(restoredResult, { matchesReduce: false, added: 3 });
+
+      // 3. Multi-[tono-toggle] sync across 3 buttons + <html> simultaneously
+      const syncResult = await cdp.evaluate(`(() => {
+        const ids = ['toggle-1', 'toggle-2', 'toggle-3'];
+        const snap = () => ({
+          html: document.documentElement.getAttribute('data-tono-muted'),
+          aria: ids.map((id) => document.getElementById(id).getAttribute('aria-pressed')),
+          data: ids.map((id) => document.getElementById(id).getAttribute('data-tono-muted')),
+        });
+        const initial = snap();
+        document.getElementById('toggle-1').click();
+        const afterMute1 = snap();
+        document.getElementById('toggle-3').click();
+        const afterUnmute3 = snap();
+        document.getElementById('toggle-2').click();
+        const afterMute2 = snap();
+        return { initial, afterMute1, afterUnmute3, afterMute2 };
+      })()`);
+
+      assert.deepEqual(syncResult.initial, {
+        html: "false",
+        aria: ["false", "false", "false"],
+        data: ["false", "false", "false"],
+      });
+      assert.deepEqual(syncResult.afterMute1, {
+        html: "true",
+        aria: ["true", "true", "true"],
+        data: ["true", "true", "true"],
+      });
+      assert.deepEqual(syncResult.afterUnmute3, {
+        html: "false",
+        aria: ["false", "false", "false"],
+        data: ["false", "false", "false"],
+      });
+      assert.deepEqual(syncResult.afterMute2, {
+        html: "true",
+        aria: ["true", "true", "true"],
+        data: ["true", "true", "true"],
+      });
+
+      assert.deepEqual(consoleErrors, [], "Expected 0 console errors");
+      assert.deepEqual(pageErrors, [], "Expected 0 uncaught page errors");
+    } finally {
+      await cdp.close();
+      server.close();
+    }
+  });
+
+  it("supports <script data-tono-pack='mechanical'> and window.Tono.registerPreset() in Chromium", async () => {
+    const chromePath = findChromeBinary();
+    assert.ok(chromePath, "Chromium binary not found for browser test");
+
+    const packHtml = `<!doctype html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <script defer data-tono-pack="mechanical" src="/dist/tono.min.js"></script>
+        </head>
+        <body>
+          <button id="btn-switch" type="button" tono="switch">Switch</button>
+          <button id="btn-custom" type="button" tono="brand-pop">Custom</button>
+        </body>
+      </html>`;
+
+    const { server, url } = await startStaticServer({
+      "/pack.html": { mime: "text/html; charset=utf-8", body: packHtml },
+    });
+    const cdp = await launchChromiumCdp(chromePath);
+    const consoleErrors = [];
+    const pageErrors = [];
+
+    try {
+      await cdp.send("Page.enable");
+      await cdp.send("Runtime.enable");
+
+      cdp.on("Runtime.exceptionThrown", (p) => {
+        pageErrors.push(p.exceptionDetails?.text || "exception");
+      });
+      cdp.on("Runtime.consoleAPICalled", (p) => {
+        if (p.type === "error") {
+          consoleErrors.push(p.args.map((a) => a.value || a.description).join(" "));
+        }
+      });
+
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `
+          window.__packOscs = [];
+          const OrigCtx = window.AudioContext || window.webkitAudioContext;
+          if (OrigCtx) {
+            const origCreateOsc = OrigCtx.prototype.createOscillator;
+            OrigCtx.prototype.createOscillator = function () {
+              const osc = origCreateOsc.apply(this, arguments);
+              const origStart = osc.start;
+              const origSet = osc.frequency.setValueAtTime.bind(osc.frequency);
+              let f0 = 0;
+              osc.frequency.setValueAtTime = function (v, t) {
+                f0 = v;
+                return origSet(v, t);
+              };
+              osc.start = function () {
+                window.__packOscs.push({ type: osc.type, f0 });
+                return origStart.apply(this, arguments);
+              };
+              return osc;
+            };
+          }
+        `,
+      });
+
+      const loaded = new Promise((resolve) => cdp.on("Page.loadEventFired", resolve));
+      await cdp.send("Page.navigate", { url: `${url}/pack.html` });
+      await loaded;
+
+      const result = await cdp.evaluate(`(() => {
+        document.getElementById('btn-switch').click();
+        const switchOsc = window.__packOscs[0];
+
+        window.Tono.registerPreset('brand-pop', [
+          { f0: 400, f1: 600, d: 0.05, g: 0.03 },
+        ]);
+        document.getElementById('btn-custom').click();
+        const customOsc = window.__packOscs[1];
+
+        return { switchOsc, customOsc, total: window.__packOscs.length };
+      })()`);
+
+      assert.equal(result.total, 2);
+      // Mechanical pack overrides switch to triangle & 1.25x pitch (587 * 1.25 = 733.75 Hz)
+      assert.equal(result.switchOsc.type, "triangle");
+      assert.equal(result.switchOsc.f0, 587 * 1.25);
+      // Custom preset also inherits mechanical pack profile
+      assert.equal(result.customOsc.type, "triangle");
+      assert.equal(result.customOsc.f0, 400 * 1.25);
+
+      assert.deepEqual(consoleErrors, [], "Expected 0 console errors");
+      assert.deepEqual(pageErrors, [], "Expected 0 uncaught page errors");
+    } finally {
+      await cdp.close();
+      server.close();
+    }
+  });
 });

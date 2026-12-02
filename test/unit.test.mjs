@@ -11,6 +11,8 @@ import {
   createTono,
   isMuted as defaultIsMuted,
   parseTonoAttr,
+  play as defaultPlay,
+  registerPreset as defaultRegisterPreset,
   setMuted as defaultSetMuted,
   subscribe as defaultSubscribe,
 } from "../dist/index.mjs";
@@ -19,18 +21,28 @@ import { useTono, useTonoMuted } from "../dist/react.mjs";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-function createMockAudioContext() {
+function createMockAudioContext(initialState = "running") {
   const events = [];
+  const oscillators = [];
+  const gains = [];
+  const contexts = [];
   class MockOscillator {
     constructor() {
       this.type = "sine";
+      this.onended = null;
+      this.disconnected = false;
       this.frequency = {
         setValueAtTime: (val, t) => events.push({ kind: "freq-set", val, t }),
         exponentialRampToValueAtTime: (val, t) =>
           events.push({ kind: "freq-ramp", val, t }),
       };
+      oscillators.push(this);
     }
     connect() {}
+    disconnect() {
+      this.disconnected = true;
+      events.push({ kind: "osc-disconnect" });
+    }
     start(t) {
       events.push({ kind: "start", type: this.type, t });
     }
@@ -40,19 +52,27 @@ function createMockAudioContext() {
   }
   class MockGain {
     constructor() {
+      this.disconnected = false;
       this.gain = {
         setValueAtTime: () => {},
-        linearRampToValueAtTime: () => {},
+        linearRampToValueAtTime: (val, t) =>
+          events.push({ kind: "gain-peak", val, t }),
         exponentialRampToValueAtTime: () => {},
       };
+      gains.push(this);
     }
     connect() {}
+    disconnect() {
+      this.disconnected = true;
+      events.push({ kind: "gain-disconnect" });
+    }
   }
   class MockAudioContext {
     constructor() {
-      this.state = "running";
+      this.state = initialState;
       this.currentTime = 1.0;
       this.destination = {};
+      contexts.push(this);
       events.push({ kind: "ctx-created" });
     }
     createOscillator() {
@@ -62,11 +82,17 @@ function createMockAudioContext() {
       return new MockGain();
     }
     resume() {
+      events.push({ kind: "ctx-resume", from: this.state });
       this.state = "running";
       return Promise.resolve();
     }
+    suspend() {
+      events.push({ kind: "ctx-suspend", from: this.state });
+      this.state = "suspended";
+      return Promise.resolve();
+    }
   }
-  return { MockAudioContext, events };
+  return { MockAudioContext, events, oscillators, gains, contexts };
 }
 
 describe("parseTonoAttr", () => {
@@ -342,6 +368,229 @@ describe("TONO_PRESETS & createTono", () => {
     } finally {
       unsub();
       defaultSetMuted(prevMuted);
+    }
+  });
+
+  it("shapes acoustic synthesis for editorial, mechanical, and minimal packs", () => {
+    const prevAudio = globalThis.AudioContext;
+    const prevMatch = globalThis.matchMedia;
+    globalThis.matchMedia = () => ({ matches: false });
+
+    try {
+      const runPack = (pack) => {
+        const mock = createMockAudioContext();
+        globalThis.AudioContext = mock.MockAudioContext;
+        const tono = createTono({ storageKey: false, pack });
+        assert.equal(tono.play("switch"), true);
+        return {
+          start: mock.events.find((e) => e.kind === "start"),
+          stop: mock.events.find((e) => e.kind === "stop"),
+          freq: mock.events.find((e) => e.kind === "freq-set"),
+          gain: mock.events.find((e) => e.kind === "gain-peak"),
+        };
+      };
+
+      const editorial = runPack("editorial");
+      const mechanical = runPack("mechanical");
+      const minimal = runPack("minimal");
+
+      // Editorial keeps default sine wave, 587 Hz start, 0.065s duration, 0.032 peak gain
+      assert.equal(editorial.start.type, "sine");
+      assert.equal(editorial.freq.val, 587);
+      assert.equal(editorial.gain.val, 0.032);
+
+      // Mechanical uses crisp triangle wave, higher pitch, shorter duration, punchier gain
+      assert.equal(mechanical.start.type, "triangle");
+      assert.ok(mechanical.freq.val > editorial.freq.val);
+      assert.ok(mechanical.stop.t < editorial.stop.t);
+      assert.ok(mechanical.gain.val > editorial.gain.val);
+
+      // Minimal forces pure sine wave, lower pitch, shorter duration, softer gain
+      assert.equal(minimal.start.type, "sine");
+      assert.ok(minimal.freq.val < editorial.freq.val);
+      assert.ok(minimal.stop.t < editorial.stop.t);
+      assert.ok(minimal.gain.val < editorial.gain.val);
+
+      // Minimal also converts triangle-based presets (like hover-tick) to pure sine
+      const minHoverMock = createMockAudioContext();
+      globalThis.AudioContext = minHoverMock.MockAudioContext;
+      const minTono = createTono({ storageKey: false, pack: "minimal" });
+      assert.equal(minTono.play("hover-tick"), true);
+      assert.equal(
+        minHoverMock.events.find((e) => e.kind === "start").type,
+        "sine",
+      );
+    } finally {
+      globalThis.AudioContext = prevAudio;
+      globalThis.matchMedia = prevMatch;
+    }
+  });
+
+  it("supports custom preset registration on instances, bindDom, and top-level ESM", () => {
+    const prevAudio = globalThis.AudioContext;
+    const prevMatch = globalThis.matchMedia;
+    const prevMuted = defaultIsMuted();
+    const { MockAudioContext, events } = createMockAudioContext();
+    globalThis.AudioContext = MockAudioContext;
+    globalThis.matchMedia = () => ({ matches: false });
+
+    try {
+      const a = createTono({ storageKey: false });
+      const b = createTono({ storageKey: false });
+
+      assert.equal(a.play("brand-chime"), false);
+      a.registerPreset("Brand-Chime", [
+        { f0: 500, f1: 750, d: 0.05, g: 0.03, t: "sawtooth" },
+        { f0: 750, f1: 1000, d: 0.06, g: 0.025, w: 0.03 },
+      ]);
+      // Ignored invalid registrations
+      a.registerPreset("   ", [{ f0: 440, f1: 440, d: 0.05, g: 0.02 }]);
+      a.registerPreset("empty-preset", []);
+      assert.equal(a.play("empty-preset"), false);
+
+      // Isolated to instance `a`
+      assert.equal(b.play("brand-chime"), false);
+      assert.equal(a.play("brand-chime"), true);
+      const starts = events.filter((e) => e.kind === "start");
+      assert.equal(starts.length, 2);
+      assert.equal(starts[0].type, "sawtooth");
+      assert.equal(starts[1].type, "sine");
+
+      // Works via delegated DOM attribute on bound instance
+      const domListeners = new Map();
+      const customBtn = {
+        getAttribute: (k) => (k === "tono" ? "click:brand-chime" : null),
+        closest: (sel) => (sel.includes("[tono]") ? customBtn : null),
+        matches: (sel) => sel.includes("[tono]"),
+      };
+      const mockRoot = {
+        querySelectorAll: () => [],
+        addEventListener: (t, fn) => domListeners.set(t, fn),
+        removeEventListener: (t) => domListeners.delete(t),
+      };
+      const unbind = a.bindDom(mockRoot);
+      domListeners.get("click")({ target: customBtn });
+      assert.equal(events.filter((e) => e.kind === "start").length, 4);
+      unbind();
+
+      // Top-level ESM registerPreset + play
+      defaultSetMuted(false);
+      defaultRegisterPreset("top-chime", [
+        { f0: 660, f1: 880, d: 0.04, g: 0.02 },
+      ]);
+      assert.equal(defaultPlay("top-chime"), true);
+      assert.equal(events.filter((e) => e.kind === "start").length, 5);
+    } finally {
+      defaultSetMuted(prevMuted);
+      globalThis.AudioContext = prevAudio;
+      globalThis.matchMedia = prevMatch;
+    }
+  });
+
+  it("recovers Safari/iOS interrupted AudioContext and disconnects nodes on osc.onended", () => {
+    const prevAudio = globalThis.AudioContext;
+    const prevMatch = globalThis.matchMedia;
+    const mock = createMockAudioContext("interrupted");
+    globalThis.AudioContext = mock.MockAudioContext;
+    globalThis.matchMedia = () => ({ matches: false });
+
+    try {
+      const tono = createTono({ storageKey: false });
+      assert.equal(tono.play("tap"), true);
+
+      // Interrupted state triggered resume()
+      const resumes = mock.events.filter((e) => e.kind === "ctx-resume");
+      assert.equal(resumes.length, 1);
+      assert.equal(resumes[0].from, "interrupted");
+      assert.equal(mock.contexts[0].state, "running");
+
+      // Simulated subsequent interruption recovers again on next play
+      mock.contexts[0].state = "interrupted";
+      assert.equal(tono.play("switch"), true);
+      assert.equal(
+        mock.events.filter((e) => e.kind === "ctx-resume").length,
+        2,
+      );
+
+      // Every scheduled oscillator attaches onended and disconnects both osc & gain
+      assert.equal(mock.oscillators.length, 3);
+      assert.equal(mock.gains.length, 3);
+      for (let i = 0; i < mock.oscillators.length; i++) {
+        assert.equal(typeof mock.oscillators[i].onended, "function");
+        mock.oscillators[i].onended();
+        assert.equal(mock.oscillators[i].disconnected, true);
+        assert.equal(mock.gains[i].disconnected, true);
+      }
+
+      // Closed AudioContext is transparently recreated
+      mock.contexts[0].state = "closed";
+      assert.equal(tono.play("switch"), true);
+      assert.equal(mock.contexts.length, 2);
+    } finally {
+      globalThis.AudioContext = prevAudio;
+      globalThis.matchMedia = prevMatch;
+    }
+  });
+
+  it("suspends/resumes AudioContext on visibilitychange and cleans up on unbind()", () => {
+    const prevAudio = globalThis.AudioContext;
+    const prevMatch = globalThis.matchMedia;
+    const mock = createMockAudioContext("running");
+    globalThis.AudioContext = mock.MockAudioContext;
+    globalThis.matchMedia = () => ({ matches: false });
+
+    const docListeners = new Map();
+    const mockDoc = {
+      visibilityState: "visible",
+      querySelectorAll: () => [],
+      addEventListener: (type, fn) => docListeners.set(type, fn),
+      removeEventListener: (type, fn) => {
+        if (docListeners.get(type) === fn) docListeners.delete(type);
+      },
+    };
+
+    try {
+      const tono = createTono({ storageKey: false, muted: false });
+      const unbind = tono.bindDom(mockDoc);
+      assert.equal(typeof docListeners.get("visibilitychange"), "function");
+
+      // Trigger AudioContext creation first
+      assert.equal(tono.play("switch"), true);
+      assert.equal(mock.contexts[0].state, "running");
+
+      // Tab hidden -> suspends running AudioContext
+      mockDoc.visibilityState = "hidden";
+      docListeners.get("visibilitychange")();
+      assert.equal(mock.contexts[0].state, "suspended");
+      assert.equal(
+        mock.events.filter((e) => e.kind === "ctx-suspend").length,
+        1,
+      );
+
+      // Tab visible while unmuted -> resumes AudioContext
+      mockDoc.visibilityState = "visible";
+      docListeners.get("visibilitychange")();
+      assert.equal(mock.contexts[0].state, "running");
+      assert.equal(
+        mock.events.filter((e) => e.kind === "ctx-resume").length,
+        1,
+      );
+
+      // Tab hidden -> suspends, then mute -> tab visible does NOT resume
+      mockDoc.visibilityState = "hidden";
+      docListeners.get("visibilitychange")();
+      assert.equal(mock.contexts[0].state, "suspended");
+      tono.setMuted(true);
+      mockDoc.visibilityState = "visible";
+      docListeners.get("visibilitychange")();
+      assert.equal(mock.contexts[0].state, "suspended");
+
+      // Unbind removes visibilitychange listener cleanly
+      unbind();
+      assert.equal(docListeners.has("visibilitychange"), false);
+    } finally {
+      globalThis.AudioContext = prevAudio;
+      globalThis.matchMedia = prevMatch;
     }
   });
 });
