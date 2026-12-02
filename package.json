@@ -3,8 +3,8 @@
   "version": "1.0.0",
   "description": "Tactile Web Audio micro-sound UI kit — 1-line CDN + HTML attribute or ESM, 0 KB audio assets",
   "license": "MIT",
-  "author": "Roier <https://roier.dev>",
-  "homepage": "https://roier.dev/lab#tono",
+  "author": "Roier <https://lab.roier.systems>",
+  "homepage": "https://lab.roier.systems/tono",
   "repository": {
     "type": "git",
     "url": "https://github.com/roier/tono.git"

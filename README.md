@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://roier.dev/lab/tono"><strong>Live Interactive Playground</strong></a>
+  <a href="https://lab.roier.systems/tono"><strong>Live Interactive Playground</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://roier.dev/blog/tono-tactile-web-audio-ui-kit"><strong>How It Was Built (Engineering Story)</strong></a>
+  <a href="https://blog.roier.systems/tono-tactile-web-audio-ui-kit"><strong>How It Was Built (Engineering Story)</strong></a>
   &nbsp;&middot;&nbsp;
-  <a href="https://roier.dev/lab"><strong>Full Roier Lab Suite</strong></a>
+  <a href="https://lab.roier.systems"><strong>Full Roier Lab Suite</strong></a>
 </p>
 
 # Tono
@@ -16,7 +16,7 @@
 
 Tono synthesizes subtle, physical UI micro-sounds directly in the browser using the native Web Audio API. No `.mp3` files, no network waterfalls, no dependencies, and **`~2.1 KB` gzipped**.
 
-> Try every preset live at **[roier.dev/lab/tono](https://roier.dev/lab/tono)** or read the engineering deep dive: **[How Tono Was Built](https://roier.dev/blog/tono-tactile-web-audio-ui-kit)**.
+> Try every preset live at **[lab.roier.systems/tono](https://lab.roier.systems/tono)** or read the engineering deep dive: **[How Tono Was Built](https://blog.roier.systems/tono-tactile-web-audio-ui-kit)**.
 
 ---
 
@@ -127,16 +127,16 @@ npm test             # Runs build + unit + browser tests
 
 ---
 
-## Part of [Roier Lab](https://roier.dev/lab)
+## Part of [Roier Lab](https://lab.roier.systems)
 
-Explore the sibling open-source tools in the **[Roier Lab Suite](https://roier.dev/lab)**:
+Explore the sibling open-source tools in the **[Roier Lab Suite](https://lab.roier.systems)**:
 
 | Tool | What It Does | Live Demo | GitHub |
 | :--- | :--- | :--- | :--- |
-| **Faro** | Strips legacy JS polyfills from Cloudflare Web Analytics beacon for 100/100 Lighthouse | [roier.dev/lab/faro](https://roier.dev/lab/faro) | [roier/faro](https://github.com/roier/faro) |
-| **Axon** | Declarative YAML/JSON interactive isometric architecture diagrams for React | [roier.dev/lab/axon](https://roier.dev/lab/axon) | [roier/axon](https://github.com/roier/axon) |
-| **Tipo** | Zero-CLS self-hosted font metric & CSS fallback override generator | [roier.dev/lab/tipo](https://roier.dev/lab/tipo) | [roier/tipo](https://github.com/roier/tipo) |
+| **Faro** | Strips legacy JS polyfills from Cloudflare Web Analytics beacon for 100/100 Lighthouse | [lab.roier.systems/faro](https://lab.roier.systems/faro) | [roier/faro](https://github.com/roier/faro) |
+| **Axon** | Declarative YAML/JSON interactive isometric architecture diagrams for React | [lab.roier.systems/axon](https://lab.roier.systems/axon) | [roier/axon](https://github.com/roier/axon) |
+| **Tipo** | Zero-CLS self-hosted font metric & CSS fallback override generator | [lab.roier.systems/tipo](https://lab.roier.systems/tipo) | [roier/tipo](https://github.com/roier/tipo) |
 
 ## License
 
-MIT — © 2026 [Roier](https://roier.dev/lab/tono)
+MIT — © 2026 [Roier](https://lab.roier.systems/tono)
