@@ -57,15 +57,21 @@ function getAudioCtor() {
   const g = globalThis;
   return g.AudioContext || g.webkitAudioContext || null;
 }
-function prefersReducedMotion() {
+function matchQuery(query) {
   if (typeof globalThis === "undefined" || typeof globalThis.matchMedia !== "function") {
     return false;
   }
   try {
-    return globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return globalThis.matchMedia(query).matches;
   } catch {
     return false;
   }
+}
+function prefersReducedMotion() {
+  return matchQuery("(prefers-reduced-motion: reduce)");
+}
+function isCoarsePointer() {
+  return matchQuery("(pointer: coarse)");
 }
 function readStorage(key) {
   if (!key || typeof globalThis === "undefined")
@@ -109,6 +115,7 @@ function scheduleTone(ctx, spec, volume, pitch) {
 function createTono(config = {}) {
   const storageKey = config.storageKey === undefined ? "tono:muted" : config.storageKey;
   const respectReducedMotion = config.respectReducedMotion !== false;
+  const ignoreTouchHover = config.ignoreTouchHover !== false;
   const baseVolume = config.volume ?? 1;
   const hoverThrottleMs = config.hoverThrottleMs ?? 65;
   const stored = readStorage(storageKey);
@@ -223,6 +230,9 @@ function createTono(config = {}) {
     };
     const onPointerOver = (ev) => {
       const pe = ev;
+      if (ignoreTouchHover && (pe.pointerType === "touch" || pe.pointerType !== "mouse" && pe.pointerType !== "pen" && isCoarsePointer())) {
+        return;
+      }
       const node = pe.target;
       if (!node || typeof node.closest !== "function")
         return;

@@ -26,6 +26,8 @@ export interface TonoConfig {
   volume?: number;
   /** Silence automatically when prefers-reduced-motion: reduce (default true) */
   respectReducedMotion?: boolean;
+  /** Suppress hover presets on touch / coarse-pointer devices to avoid double-firing with click (default true) */
+  ignoreTouchHover?: boolean;
   /** Minimum ms between hover-tick triggers (default 65) */
   hoverThrottleMs?: number;
   /** localStorage key for mute persistence, or false to disable (default "tono:muted") */

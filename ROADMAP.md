@@ -16,7 +16,7 @@ Planned milestones and incremental improvements for **[@roier/tono](https://gith
 - [ ] **Curated sound packs (`editorial`, `mechanical`, `minimal`)** — Add selectable acoustic packs via `createTono({ pack })` and `<script data-tono-pack="...">` while keeping the default pack byte-minimal and tree-shakeable.
 - [ ] **Programmatic volume/pitch envelope & custom preset registration** — Expose `registerPreset(name, tones)` and optional attack/decay envelope and biquad filter parameters in `TonoPlayOptions` so teams can craft branded micro-sounds directly in Web Audio.
 - [ ] **Per-element volume & pitch attribute modifiers** — Support optional inline attribute modifiers (e.g., `data-tono-volume="0.6"`, `data-tono-pitch="1.1"`) with strict bounds validation and unit tests in `test/unit.test.mjs`.
-- [ ] **Coarse-pointer touch-device hover guard** — Automatically suppress `hover` preset playback on touch taps (`pointer: coarse` / touch `pointerType`) so mobile buttons never double-fire `hover` + `click` sounds.
+- [x] **Coarse-pointer touch-device hover guard** — Automatically suppress `hover` preset playback on touch taps (`pointer: coarse` / touch `pointerType`) so mobile buttons never double-fire `hover` + `click` sounds. *(Shipped in `v1.0.1`)*
 
 ## Framework Helpers, Guides & Examples
 

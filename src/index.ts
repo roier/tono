@@ -28,6 +28,8 @@ export interface TonoConfig {
   volume?: number;
   /** Silence automatically when prefers-reduced-motion: reduce (default true) */
   respectReducedMotion?: boolean;
+  /** Suppress hover presets on touch / coarse-pointer devices to avoid double-firing with click (default true) */
+  ignoreTouchHover?: boolean;
   /** Minimum ms between hover-tick triggers (default 65) */
   hoverThrottleMs?: number;
   /** localStorage key for mute persistence, or false to disable (default "tono:muted") */
@@ -127,7 +129,7 @@ function getAudioCtor(): (typeof AudioContext) | null {
   return g.AudioContext || g.webkitAudioContext || null;
 }
 
-function prefersReducedMotion(): boolean {
+function matchQuery(query: string): boolean {
   if (
     typeof globalThis === "undefined" ||
     typeof globalThis.matchMedia !== "function"
@@ -135,10 +137,18 @@ function prefersReducedMotion(): boolean {
     return false;
   }
   try {
-    return globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return globalThis.matchMedia(query).matches;
   } catch {
     return false;
   }
+}
+
+function prefersReducedMotion(): boolean {
+  return matchQuery("(prefers-reduced-motion: reduce)");
+}
+
+function isCoarsePointer(): boolean {
+  return matchQuery("(pointer: coarse)");
 }
 
 function readStorage(key: string | false): boolean | null {
@@ -195,6 +205,7 @@ export function createTono(config: TonoConfig = {}): TonoInstance {
   const storageKey =
     config.storageKey === undefined ? "tono:muted" : config.storageKey;
   const respectReducedMotion = config.respectReducedMotion !== false;
+  const ignoreTouchHover = config.ignoreTouchHover !== false;
   const baseVolume = config.volume ?? 1;
   const hoverThrottleMs = config.hoverThrottleMs ?? 65;
 
@@ -326,6 +337,15 @@ export function createTono(config: TonoConfig = {}): TonoInstance {
 
     const onPointerOver = (ev: Event) => {
       const pe = ev as PointerEvent;
+      if (
+        ignoreTouchHover &&
+        (pe.pointerType === "touch" ||
+          (pe.pointerType !== "mouse" &&
+            pe.pointerType !== "pen" &&
+            isCoarsePointer()))
+      ) {
+        return;
+      }
       const node = pe.target as Element | null;
       if (!node || typeof node.closest !== "function") return;
       const el = node.closest(ATTR_SELECTOR);

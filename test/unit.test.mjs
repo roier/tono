@@ -180,4 +180,71 @@ describe("TONO_PRESETS & createTono", () => {
       globalThis.matchMedia = prevMatch;
     }
   });
+
+  it("suppresses hover playback on touch and coarse-pointer devices by default", () => {
+    const prevAudio = globalThis.AudioContext;
+    const prevMatch = globalThis.matchMedia;
+    const { MockAudioContext, events } = createMockAudioContext();
+    globalThis.AudioContext = MockAudioContext;
+
+    const listeners = new Map();
+    const mockButton = {
+      getAttribute: (name) =>
+        name === "tono" ? "hover:hover-tick click:switch" : null,
+      closest: (sel) => (sel.includes("[tono]") ? mockButton : null),
+      matches: (sel) => sel.includes("[tono]"),
+    };
+    const mockRoot = {
+      querySelectorAll: () => [],
+      addEventListener: (type, fn) => listeners.set(type, fn),
+      removeEventListener: (type) => listeners.delete(type),
+    };
+
+    try {
+      globalThis.matchMedia = (q) => ({
+        matches: q.includes("pointer: coarse"),
+      });
+
+      const tono = createTono({ storageKey: false, hoverThrottleMs: 0 });
+      const unbind = tono.bindDom(mockRoot);
+      const onPointerOver = listeners.get("pointerover");
+      const onClick = listeners.get("click");
+
+      // Touch pointerType must not fire hover-tick
+      onPointerOver({ target: mockButton, relatedTarget: null, pointerType: "touch" });
+      assert.equal(events.filter((e) => e.kind === "start").length, 0);
+
+      // Untyped pointerover under (pointer: coarse) must not fire hover-tick
+      onPointerOver({ target: mockButton, relatedTarget: null, pointerType: "" });
+      assert.equal(events.filter((e) => e.kind === "start").length, 0);
+
+      // Click still fires normally on touch devices
+      onClick({ target: mockButton });
+      assert.equal(events.filter((e) => e.kind === "start").length, 1);
+
+      // Explicit mouse pointerType still fires hover-tick
+      onPointerOver({ target: mockButton, relatedTarget: null, pointerType: "mouse" });
+      assert.equal(events.filter((e) => e.kind === "start").length, 2);
+
+      unbind();
+
+      // Opt-out via ignoreTouchHover: false allows touch hover
+      const allowTouch = createTono({
+        storageKey: false,
+        hoverThrottleMs: 0,
+        ignoreTouchHover: false,
+      });
+      const unbind2 = allowTouch.bindDom(mockRoot);
+      listeners.get("pointerover")({
+        target: mockButton,
+        relatedTarget: null,
+        pointerType: "touch",
+      });
+      assert.equal(events.filter((e) => e.kind === "start").length, 3);
+      unbind2();
+    } finally {
+      globalThis.AudioContext = prevAudio;
+      globalThis.matchMedia = prevMatch;
+    }
+  });
 });

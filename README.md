@@ -25,7 +25,7 @@ Tono synthesizes subtle, physical UI micro-sounds directly in the browser using 
 Add one `<script>` tag and annotate any element with `tono="..."` or `data-tono="..."`:
 
 ```html
-<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.0.0/dist/tono.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.0.1/dist/tono.min.js"></script>
 ```
 
 ### HTML Attribute Ergonomics
@@ -53,6 +53,7 @@ Add one `<script>` tag and annotate any element with `tono="..."` or `data-tono=
 
 - **Gesture unlock**: Resumes `AudioContext` cleanly on the first pointer, keyboard, or touch gesture.
 - **Reduced motion**: Automatically silences when `prefers-reduced-motion: reduce` is enabled (unless explicitly overridden).
+- **Touch hover guard**: Automatically suppresses `hover` presets on touch / `(pointer: coarse)` taps so mobile buttons never double-fire `hover` + `click` sounds (opt out via `createTono({ ignoreTouchHover: false })`).
 - **Persistent mute**: Clicking any `[tono-toggle]` or `[data-tono-toggle]` toggles mute, saves to `localStorage` (`tono:muted`), and updates `aria-pressed` + `data-tono-muted` on every toggle button and `<html>`.
 - **Manual init**: Add `data-tono-manual` to the CDN `<script>` tag if you prefer to call `window.Tono.bindDom()` yourself.
 
