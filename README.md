@@ -2,13 +2,21 @@
   <img src="./assets/banner.svg" alt="Tono — Tactile Web Audio micro-sound UI kit by Roier Lab" width="100%" />
 </p>
 
+<p align="center">
+  <a href="https://roier.dev/lab/tono"><strong>Live Interactive Playground</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://roier.dev/blog/tono-tactile-web-audio-ui-kit"><strong>How It Was Built (Engineering Story)</strong></a>
+  &nbsp;&middot;&nbsp;
+  <a href="https://roier.dev/lab"><strong>Full Roier Lab Suite</strong></a>
+</p>
+
 # Tono
 
 **Tactile Web Audio micro-sound UI kit — 1-line CDN + HTML attributes or ESM, 0 KB external audio assets.**
 
 Tono synthesizes subtle, physical UI micro-sounds directly in the browser using the native Web Audio API. No `.mp3` files, no network waterfalls, no dependencies, and **`~2.1 KB` gzipped**.
 
-Part of **[Roier Lab](https://roier.dev/lab#tono)**.
+> Try every preset live at **[roier.dev/lab/tono](https://roier.dev/lab/tono)** or read the engineering deep dive: **[How Tono Was Built](https://roier.dev/blog/tono-tactile-web-audio-ui-kit)**.
 
 ---
 
@@ -117,6 +125,18 @@ npm run test:browser # Runs headless Chromium E2E test against demo/index.html
 npm test             # Runs build + unit + browser tests
 ```
 
+---
+
+## Part of [Roier Lab](https://roier.dev/lab)
+
+Explore the sibling open-source tools in the **[Roier Lab Suite](https://roier.dev/lab)**:
+
+| Tool | What It Does | Live Demo | GitHub |
+| :--- | :--- | :--- | :--- |
+| **Faro** | Strips legacy JS polyfills from Cloudflare Web Analytics beacon for 100/100 Lighthouse | [roier.dev/lab/faro](https://roier.dev/lab/faro) | [roier/faro](https://github.com/roier/faro) |
+| **Axon** | Declarative YAML/JSON interactive isometric architecture diagrams for React | [roier.dev/lab/axon](https://roier.dev/lab/axon) | [roier/axon](https://github.com/roier/axon) |
+| **Tipo** | Zero-CLS self-hosted font metric & CSS fallback override generator | [roier.dev/lab/tipo](https://roier.dev/lab/tipo) | [roier/tipo](https://github.com/roier/tipo) |
+
 ## License
 
-MIT — © 2026 [Roier](https://roier.dev/lab#tono)
+MIT — © 2026 [Roier](https://roier.dev/lab/tono)
