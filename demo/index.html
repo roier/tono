@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tono — Tactile Web Audio Micro-Sound UI Kit</title>
+    <style>
+      :root {
+        --paper: #fff9d9;
+        --ink: #1e120d;
+        --accent: #fe5226;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 2.5rem 1.5rem;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+        line-height: 1.5;
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 2px solid var(--ink);
+        padding-bottom: 1rem;
+        margin-bottom: 1.75rem;
+      }
+      h1 {
+        margin: 0;
+        font-family: Georgia, serif;
+        font-size: 2.25rem;
+        letter-spacing: -0.02em;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 0.75rem;
+      }
+      button {
+        appearance: none;
+        background: var(--paper);
+        color: var(--ink);
+        border: 2px solid var(--ink);
+        padding: 0.75rem 1rem;
+        font: 600 0.875rem/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+        cursor: pointer;
+        box-shadow: 3px 3px 0 var(--ink);
+        transition: background-color 140ms ease, color 140ms ease;
+      }
+      button:hover {
+        background: var(--accent);
+        color: var(--paper);
+      }
+      button[data-tono-muted="true"] {
+        background: var(--ink);
+        color: var(--paper);
+      }
+      .row {
+        display: flex;
+        gap: 0.75rem;
+        margin-top: 1.5rem;
+        flex-wrap: wrap;
+      }
+    </style>
+    <script defer src="/dist/tono.min.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Tono</h1>
+        <button id="mute-btn" type="button" tono-toggle>Toggle Mute</button>
+      </header>
+
+      <div class="grid">
+        <button id="btn-hover" type="button" tono="hover-tick">hover-tick</button>
+        <button id="btn-stage-drop" type="button" tono="stage-drop">stage-drop</button>
+        <button id="btn-switch" type="button" tono="switch">switch</button>
+        <button id="btn-zoom-in" type="button" tono="zoom-in">zoom-in</button>
+        <button id="btn-zoom-out" type="button" tono="zoom-out">zoom-out</button>
+        <button id="btn-confirm" type="button" tono="confirm">confirm</button>
+        <button id="btn-error" type="button" tono="error">error</button>
+        <button id="btn-tap" type="button" data-tono="tap">tap (data-tono)</button>
+      </div>
+
+      <div class="row">
+        <button
+          id="btn-multi"
+          type="button"
+          tono="hover:hover-tick click:stage-drop focus:switch"
+        >
+          multi-event (hover + click + focus)
+        </button>
+        <button id="mute-btn-data" type="button" data-tono-toggle>
+          Mute (data-tono-toggle)
+        </button>
+      </div>
+    </main>
+  </body>
+</html>

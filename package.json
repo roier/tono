@@ -1,0 +1,50 @@
+{
+  "name": "@roier/tono",
+  "version": "1.0.0",
+  "description": "Tactile Web Audio micro-sound UI kit — 1-line CDN + HTML attribute or ESM, 0 KB audio assets",
+  "license": "MIT",
+  "author": "Roier <https://roier.dev>",
+  "homepage": "https://roier.dev/lab#tono",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/roier/tono.git"
+  },
+  "bugs": {
+    "url": "https://github.com/roier/tono/issues"
+  },
+  "keywords": [
+    "web-audio",
+    "micro-interactions",
+    "ui-sounds",
+    "sound-design",
+    "tactile",
+    "zero-dependency",
+    "cdn",
+    "html-attributes"
+  ],
+  "type": "module",
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "default": "./dist/index.mjs"
+    },
+    "./cdn": "./dist/tono.min.js"
+  },
+  "files": [
+    "dist",
+    "assets",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test:unit": "node --test test/unit.test.mjs",
+    "test:browser": "node --test test/browser.test.mjs",
+    "test": "npm run build && npm run test:unit && npm run test:browser"
+  }
+}
