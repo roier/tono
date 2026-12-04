@@ -14,6 +14,7 @@ Planned milestones and incremental improvements for **[@roier/tono](https://gith
 ## Sound Engine & Customization
 
 - [x] **Curated sound packs (`editorial`, `mechanical`, `minimal`)** — Add strictly typed selectable acoustic packs via `createTono({ pack })` and `<script data-tono-pack="...">` while keeping `dist/tono.min.js` under the `2.5 KB` gzipped budget. *(Shipped in `v1.2.0`)*
+- [ ] **Global master volume control & portfolio integration (`setVolume()`, `[tono-volume]`, `useTonoVolume()`)** — Add persistent master gain (`0..1` in `localStorage` with cross-tab sync), declarative `<input type="range" tono-volume>` slider binding, and `useTonoVolume()` in `@roier/tono/react` while keeping `dist/tono.min.js <= 2.5 KB` gzipped, and integrate the master volume control into the Roier portfolio.
 - [ ] **Programmatic volume/pitch envelope & biquad filter options** — Extend `TonoPlayOptions` with optional attack/decay envelope and biquad filter parameters alongside the `registerPreset(name, tones)` custom preset API shipped in `v1.2.0`.
 - [ ] **Per-element volume & pitch attribute modifiers** — Support strictly typed optional inline attribute modifiers (e.g., `data-tono-volume="0.6"`, `data-tono-pitch="1.1"`) with strict bounds validation and unit tests in `test/unit.test.mjs`.
 - [x] **Coarse-pointer touch-device hover guard** — Automatically suppress `hover` preset playback on touch taps (`pointer: coarse` / touch `pointerType`) so mobile buttons never double-fire `hover` + `click` sounds. *(Shipped in `v1.0.1`)*
