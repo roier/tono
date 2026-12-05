@@ -58,13 +58,14 @@
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
+    "@typescript/native-preview": "7.0.0-dev.20260707.2",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "typescript": "^5.7.0"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsgo --noEmit",
     "test:unit": "node --test test/unit.test.mjs",
     "test:browser": "node --test test/browser.test.mjs",
     "test": "npm run typecheck && npm run build && npm run test:unit && npm run test:browser"

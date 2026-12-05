@@ -1,19 +1,40 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
+
+const execFileAsync = promisify(execFile);
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const distDir = path.join(rootDir, "dist");
-const tscBin = path.join(rootDir, "node_modules/.bin/tsc");
+const tsgoBin = path.join(
+  rootDir,
+  "node_modules/.bin",
+  process.platform === "win32" ? "tsgo.cmd" : "tsgo",
+);
+
+async function run(file, args) {
+  try {
+    const { stdout, stderr } = await execFileAsync(file, args, {
+      shell: process.platform === "win32",
+    });
+    if (stdout) process.stdout.write(stdout);
+    if (stderr) process.stderr.write(stderr);
+  } catch (err) {
+    if (err.stdout) process.stdout.write(err.stdout);
+    if (err.stderr) process.stderr.write(err.stderr);
+    throw err;
+  }
+}
 
 await fs.mkdir(distDir, { recursive: true });
 
-// 1. Build minified IIFE for CDN drop-in
-execFileSync(
-  "bun",
-  [
+// Run all 3 Bun builds and tsgo declaration emit concurrently
+await Promise.all([
+  // 1. Build minified IIFE for CDN drop-in
+  run("bun", [
     "build",
     path.join(rootDir, "src/cdn.ts"),
     "--target=browser",
@@ -21,28 +42,20 @@ execFileSync(
     "--minify",
     "--outfile",
     path.join(distDir, "tono.min.js"),
-  ],
-  { stdio: "inherit" },
-);
+  ]),
 
-// 2. Build ESM core module for npm / bundlers
-execFileSync(
-  "bun",
-  [
+  // 2. Build ESM core module for npm / bundlers
+  run("bun", [
     "build",
     path.join(rootDir, "src/index.ts"),
     "--target=browser",
     "--format=esm",
     "--outfile",
     path.join(distDir, "index.mjs"),
-  ],
-  { stdio: "inherit" },
-);
+  ]),
 
-// 3. Build thin React subpath helper (transpiled without bundling so react & core stay external)
-execFileSync(
-  "bun",
-  [
+  // 3. Build thin React subpath helper (transpiled without bundling so react & core stay external)
+  run("bun", [
     "build",
     path.join(rootDir, "src/react.ts"),
     "--target=browser",
@@ -50,9 +63,22 @@ execFileSync(
     "--no-bundle",
     "--outfile",
     path.join(distDir, "react.mjs"),
-  ],
-  { stdio: "inherit" },
-);
+  ]),
+
+  // 4. Emit strict TypeScript declarations for index & react
+  run(tsgoBin, [
+    "--project",
+    path.join(rootDir, "tsconfig.json"),
+    "--noEmit",
+    "false",
+    "--declaration",
+    "--emitDeclarationOnly",
+    "--declarationDir",
+    distDir,
+    "--rootDir",
+    path.join(rootDir, "src"),
+  ]),
+]);
 
 // Rewrite relative core specifier to ./index.mjs so core and react share the same singleton
 const reactMjsPath = path.join(distDir, "react.mjs");
@@ -64,24 +90,6 @@ if (!reactMjsFixed.includes('"./index.mjs"') || !reactMjsFixed.includes('"react"
   );
 }
 await fs.writeFile(reactMjsPath, reactMjsFixed, "utf8");
-
-// 4. Emit strict TypeScript declarations for index & react
-execFileSync(
-  tscBin,
-  [
-    "--project",
-    path.join(rootDir, "tsconfig.json"),
-    "--noEmit",
-    "false",
-    "--declaration",
-    "--emitDeclarationOnly",
-    "--declarationDir",
-    distDir,
-    "--rootDir",
-    path.join(rootDir, "src"),
-  ],
-  { stdio: "inherit" },
-);
 
 // Remove CDN entry declaration (IIFE side-effect bundle has no module exports)
 await fs.rm(path.join(distDir, "cdn.d.ts"), { force: true });
