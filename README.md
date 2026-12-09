@@ -29,13 +29,13 @@ Tono synthesizes subtle, physical UI micro-sounds directly in the browser using 
 Add one `<script>` tag and annotate any element with `tono="..."` or `data-tono="..."`:
 
 ```html
-<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.2.0/dist/tono.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.3.0/dist/tono.min.js"></script>
 ```
 
 Choose a curated sound pack (`editorial`, `mechanical`, or `minimal`) directly on the script tag:
 
 ```html
-<script defer data-tono-pack="mechanical" src="https://cdn.jsdelivr.net/gh/roier/tono@1.2.0/dist/tono.min.js"></script>
+<script defer data-tono-pack="mechanical" src="https://cdn.jsdelivr.net/gh/roier/tono@1.3.0/dist/tono.min.js"></script>
 ```
 
 ### HTML Attribute Ergonomics
@@ -150,6 +150,46 @@ Both `useTono(instance?)` and `useTonoMuted(instance?)` also accept a custom `To
 
 ---
 
+## Vue 3 Directive (`@roier/tono/vue`)
+
+Zero-dependency Vue 3 directive (`~0.46 KB` gzipped, SSR-safe via `getSSRProps()`) with `<script setup>` auto-registration and a global `tonoPlugin`:
+
+```vue
+<script setup lang="ts">
+import { vTono } from "@roier/tono/vue";
+</script>
+
+<template>
+  <button v-tono="'stage-drop'">Launch</button>
+  <button v-tono:hover="'tap'">Hover Tap</button>
+  <button v-tono="{ click: 'confirm', hover: 'hover-tick', volume: 0.8 }">
+    Save Changes
+  </button>
+</template>
+```
+
+Or register `v-tono` globally via `app.use(tonoPlugin)` (or `createTonoPlugin(instance)` for a custom sound pack).
+
+---
+
+## Svelte Action & Store (`@roier/tono/svelte`)
+
+Zero-dependency Svelte 4/5 action and reactive store (`~0.37 KB` gzipped):
+
+```svelte
+<script lang="ts">
+  import { tono, tonoMuted } from "@roier/tono/svelte";
+</script>
+
+<button use:tono={"stage-drop"}>Launch</button>
+<button use:tono={{ click: "confirm", hover: "hover-tick" }}>Save</button>
+<button type="button" aria-pressed={$tonoMuted} on:click={() => tonoMuted.toggleMuted()}>
+  {$tonoMuted ? "Sound Off" : "Sound On"}
+</button>
+```
+
+---
+
 ## Presets
 
 | Preset | Default Event | Acoustic Character | Best For |
@@ -192,15 +232,26 @@ Both `useTono(instance?)` and `useTonoMuted(instance?)` also accept a custom `To
 - `useTono(instance?)` — Returns a memoized `{ play, setMuted, isMuted, toggleMuted, presets }` object.
 - `useTonoMuted(instance?)` — Subscribes to mute state via `useSyncExternalStore` (`getServerSnapshot: () => false`) and re-renders whenever `setMuted()` or `[tono-toggle]` updates mute state.
 
+### Vue (`@roier/tono/vue`)
+
+- `vTono` — Vue 3 directive (`mounted`, `updated`, `unmounted`, `getSSRProps`) supporting preset strings, multi-event strings, `:hover`/`:click`/`:focus` args or modifiers, `false`/`null` disabling, and `{ hover, click, focus, preset, event, volume, pitch, force, instance }` options.
+- `tonoPlugin` / `createTonoPlugin(instance?)` — Registers `v-tono` globally via `app.use(tonoPlugin)`.
+- `createTonoDirective(instance?)` — Returns a `v-tono` directive bound to a custom `createTono()` instance.
+
+### Svelte (`@roier/tono/svelte`)
+
+- `tono` / `createTonoAction(instance?)` — Svelte `use:tono` action supporting reactive `update()` and `destroy()` cleanup for preset strings and `{ hover, click, focus, preset, event, volume, pitch, force, instance }` options.
+- `tonoMuted` / `createTonoMutedStore(instance?)` — Svelte-compatible reactive store (`subscribe`, `setMuted`, `toggleMuted`, `isMuted`) synced live with `setMuted()` and `[tono-toggle]`.
+
 ---
 
 ## Development & Verification
 
 ```bash
-npm run typecheck    # Runs strict tsc --noEmit across src/
-npm run build        # Builds dist/tono.min.js (<= 2.5 KB gz gate), dist/index.mjs, dist/react.mjs & dist/*.d.ts
-npm run test:unit    # Runs parser, preset, mute, subscribe, React & .d.ts parity unit tests
-npm run test:browser # Runs headless Chromium E2E tests (CDN + live React 19 hooks)
+npm run typecheck    # Runs strict tsgo --noEmit across src/
+npm run build        # Builds dist/tono.min.js (<= 2.5 KB gz gate), ESM subpaths & dist/*.d.ts
+npm run test:unit    # Runs parser, preset, mute, subscribe, React, Vue, Svelte & .d.ts parity unit tests
+npm run test:browser # Runs headless Chromium E2E tests (CDN + live React 19, Vue & Svelte adapters)
 npm test             # Runs typecheck + build + unit + browser tests
 ```
 

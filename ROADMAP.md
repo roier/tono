@@ -22,7 +22,7 @@ Planned milestones and incremental improvements for **[@roier/tono](https://gith
 ## Framework Helpers, Guides & Examples
 
 - [x] **Thin React helper (`@roier/tono/react`)** — Zero-dependency `useTono()` hook and `useTonoMuted()` subscription (via `useSyncExternalStore` + `subscribe()`) as an optional subpath export with strict TypeScript declarations, unit tests, and Chromium React integration tests. *(Shipped in `v1.1.0`)*
-- [ ] **Thin Vue & Svelte helpers (`@roier/tono/vue`, `@roier/tono/svelte`)** — Ship strictly typed `v-tono` Vue directive and `use:tono` Svelte action as minimal subpath exports backed by the core engine with emitted `.d.ts` declarations.
+- [x] **Thin Vue & Svelte helpers (`@roier/tono/vue`, `@roier/tono/svelte`)** — Ship strictly typed `v-tono` Vue directive and `use:tono` Svelte action as minimal subpath exports backed by the core engine with emitted `.d.ts` declarations. *(Shipped in `v1.3.0`)*
 - [ ] **No-code integration guides (`guides/webflow.md`, `guides/framer.md`, `guides/shopify-liquid.md`)** — Add copy-paste production guides covering CDN script tags, `data-tono` attributes, mute toggles, and strict CSP configuration for Webflow, Framer, and Shopify Liquid themes.
 - [ ] **Interactive HTML recipes (`examples/*.md`)** — Add standalone examples for tactile navigation bars, segmented switches, form validation feedback (`confirm` / `error`), and accessible modal triggers.
 

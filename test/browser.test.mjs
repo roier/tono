@@ -734,4 +734,169 @@ describe("Tono CDN browser integration (Chromium)", () => {
       server.close();
     }
   });
+
+  it("runs @roier/tono/vue and @roier/tono/svelte ESM subpaths natively in Chromium", async () => {
+    const chromePath = findChromeBinary();
+    assert.ok(chromePath, "Chromium binary not found for browser test");
+
+    const adaptersHtml = `<!doctype html>
+      <html lang="en">
+        <head><meta charset="utf-8" /></head>
+        <body>
+          <button id="vue-btn" type="button">Vue Button</button>
+          <button id="svelte-btn" type="button">Svelte Button</button>
+          <span id="svelte-muted"></span>
+          <script type="module">
+            import { vTono, tonoPlugin } from "/dist/vue.mjs";
+            import { tono, tonoMuted } from "/dist/svelte.mjs";
+            import { setMuted, registerPreset } from "/dist/index.mjs";
+
+            registerPreset("brand-ping", [{ f0: 660, f1: 880, d: 0.04, g: 0.02 }]);
+
+            const vueBtn = document.getElementById("vue-btn");
+            const svelteBtn = document.getElementById("svelte-btn");
+            const mutedEl = document.getElementById("svelte-muted");
+
+            const unsubMuted = tonoMuted.subscribe((m) => {
+              mutedEl.textContent = String(m);
+            });
+
+            vTono.mounted(vueBtn, { value: "hover:hover-tick click:brand-ping" });
+            const svelteHandle = tono(svelteBtn, { click: "switch", focus: "tap" });
+
+            window.__adapterControls = {
+              vTono,
+              tonoPlugin,
+              svelteHandle,
+              tonoMuted,
+              setMuted,
+              unsubMuted,
+              vueBtn,
+              svelteBtn,
+            };
+          </script>
+        </body>
+      </html>`;
+
+    const { server, url } = await startStaticServer({
+      "/adapters.html": { mime: "text/html; charset=utf-8", body: adaptersHtml },
+    });
+    const cdp = await launchChromiumCdp(chromePath);
+    const consoleErrors = [];
+    const pageErrors = [];
+
+    try {
+      await cdp.send("Page.enable");
+      await cdp.send("Runtime.enable");
+      cdp.on("Runtime.exceptionThrown", (p) => {
+        pageErrors.push(p.exceptionDetails?.text || "exception");
+      });
+      cdp.on("Runtime.consoleAPICalled", (p) => {
+        if (p.type === "error") {
+          consoleErrors.push(p.args.map((a) => a.value || a.description).join(" "));
+        }
+      });
+
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `
+          window.__adapterOscs = [];
+          const OrigCtx = window.AudioContext || window.webkitAudioContext;
+          if (OrigCtx) {
+            const origCreateOsc = OrigCtx.prototype.createOscillator;
+            OrigCtx.prototype.createOscillator = function () {
+              const osc = origCreateOsc.apply(this, arguments);
+              const origStart = osc.start;
+              osc.start = function () {
+                window.__adapterOscs.push({ type: osc.type });
+                return origStart.apply(this, arguments);
+              };
+              return osc;
+            };
+          }
+        `,
+      });
+
+      const loaded = new Promise((resolve) => cdp.on("Page.loadEventFired", resolve));
+      await cdp.send("Page.navigate", { url: `${url}/adapters.html` });
+      await loaded;
+
+      const res = await cdp.evaluate(`(async () => {
+        const tick = () => new Promise((r) => setTimeout(r, 25));
+        await tick();
+        const c = window.__adapterControls;
+
+        // Vue custom preset click + mouse hover
+        c.vueBtn.click();
+        const afterVueClick = window.__adapterOscs.length;
+        c.vueBtn.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+        const afterVueHover = window.__adapterOscs.length;
+        // Touch hover suppressed
+        c.vueBtn.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'touch' }));
+        const afterTouchHover = window.__adapterOscs.length;
+
+        // Vue updated + unmounted
+        c.vTono.updated(c.vueBtn, { value: 'confirm' });
+        c.vueBtn.click();
+        const afterVueUpdated = window.__adapterOscs.length;
+        c.vTono.unmounted(c.vueBtn);
+        c.vueBtn.click();
+        const afterVueUnmounted = window.__adapterOscs.length;
+
+        // Svelte click + focusin + update + destroy
+        c.svelteBtn.click();
+        const afterSvelteClick = window.__adapterOscs.length;
+        c.svelteBtn.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        const afterSvelteFocus = window.__adapterOscs.length;
+        c.svelteHandle.update('confirm');
+        c.svelteBtn.click();
+        const afterSvelteUpdate = window.__adapterOscs.length;
+        c.svelteHandle.destroy();
+        c.svelteBtn.click();
+        const afterSvelteDestroy = window.__adapterOscs.length;
+
+        // Svelte tonoMuted store sync
+        const initialMuted = document.getElementById('svelte-muted').textContent;
+        c.tonoMuted.toggleMuted();
+        const afterToggle = document.getElementById('svelte-muted').textContent;
+        c.setMuted(false);
+        const afterCoreUnmute = document.getElementById('svelte-muted').textContent;
+        c.unsubMuted();
+
+        return {
+          afterVueClick,
+          afterVueHover,
+          afterTouchHover,
+          afterVueUpdated,
+          afterVueUnmounted,
+          afterSvelteClick,
+          afterSvelteFocus,
+          afterSvelteUpdate,
+          afterSvelteDestroy,
+          initialMuted,
+          afterToggle,
+          afterCoreUnmute,
+        };
+      })()`);
+
+      assert.deepEqual(res, {
+        afterVueClick: 1,
+        afterVueHover: 2,
+        afterTouchHover: 2,
+        afterVueUpdated: 5,
+        afterVueUnmounted: 5,
+        afterSvelteClick: 6,
+        afterSvelteFocus: 8,
+        afterSvelteUpdate: 11,
+        afterSvelteDestroy: 11,
+        initialMuted: "false",
+        afterToggle: "true",
+        afterCoreUnmute: "false",
+      });
+      assert.deepEqual(consoleErrors, [], "Expected 0 console errors");
+      assert.deepEqual(pageErrors, [], "Expected 0 uncaught page errors");
+    } finally {
+      await cdp.close();
+      server.close();
+    }
+  });
 });

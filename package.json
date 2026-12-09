@@ -1,6 +1,6 @@
 {
   "name": "@roier/tono",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Tactile Web Audio micro-sound UI kit — 1-line CDN + HTML attribute or ESM, 0 KB audio assets",
   "license": "MIT",
   "author": "Roier <https://lab.roier.systems>",
@@ -38,6 +38,16 @@
       "types": "./dist/react.d.ts",
       "import": "./dist/react.mjs",
       "default": "./dist/react.mjs"
+    },
+    "./vue": {
+      "types": "./dist/vue.d.ts",
+      "import": "./dist/vue.mjs",
+      "default": "./dist/vue.mjs"
+    },
+    "./svelte": {
+      "types": "./dist/svelte.d.ts",
+      "import": "./dist/svelte.mjs",
+      "default": "./dist/svelte.mjs"
     },
     "./cdn": "./dist/tono.min.js"
   },

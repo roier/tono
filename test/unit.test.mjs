@@ -18,6 +18,20 @@ import {
 } from "../dist/index.mjs";
 import * as reactMod from "../dist/react.mjs";
 import { useTono, useTonoMuted } from "../dist/react.mjs";
+import * as svelteMod from "../dist/svelte.mjs";
+import {
+  createTonoAction,
+  createTonoMutedStore,
+  tono as svelteTono,
+  tonoMuted,
+} from "../dist/svelte.mjs";
+import * as vueMod from "../dist/vue.mjs";
+import {
+  createTonoDirective,
+  createTonoPlugin,
+  tonoPlugin,
+  vTono,
+} from "../dist/vue.mjs";
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -691,5 +705,246 @@ describe("@roier/tono/react & declaration parity", () => {
       renderToStaticMarkup(React.createElement(MutedProbe, { instance: mutedInstance })),
       "<output>false</output>",
     );
+  });
+});
+
+function createMockElement() {
+  const listeners = new Map();
+  return {
+    listeners,
+    addEventListener(type, fn) {
+      listeners.set(type, fn);
+    },
+    removeEventListener(type, fn) {
+      if (listeners.get(type) === fn) listeners.delete(type);
+    },
+    dispatch(type, ev = {}) {
+      listeners.get(type)?.(ev);
+    },
+  };
+}
+
+describe("@roier/tono/vue & @roier/tono/svelte & declaration parity", () => {
+  it("exports Vue and Svelte helpers and matches dist/*.d.ts 1:1", async () => {
+    const [vueDts, svelteDts, elementDts] = await Promise.all([
+      fs.readFile(path.join(rootDir, "dist/vue.d.ts"), "utf8"),
+      fs.readFile(path.join(rootDir, "dist/svelte.d.ts"), "utf8"),
+      fs.readFile(path.join(rootDir, "dist/element.d.ts"), "utf8"),
+    ]);
+
+    for (const exportName of Object.keys(vueMod)) {
+      assert.match(
+        vueDts,
+        new RegExp(`export declare (const|function) ${exportName}\\b`),
+        `dist/vue.d.ts missing declaration for ${exportName}`,
+      );
+    }
+
+    for (const exportName of Object.keys(svelteMod)) {
+      assert.match(
+        svelteDts,
+        new RegExp(`export declare (const|function) ${exportName}\\b`),
+        `dist/svelte.d.ts missing declaration for ${exportName}`,
+      );
+    }
+
+    assert.match(elementDts, /export declare function attachTonoElement\b/);
+  });
+
+  it("vTono & tonoPlugin handle mounted, arg/modifiers, updated, unmounted, and SSR", () => {
+    const prevAudio = globalThis.AudioContext;
+    const prevMatch = globalThis.matchMedia;
+    const prevMuted = defaultIsMuted();
+    const mock = createMockAudioContext();
+    globalThis.AudioContext = mock.MockAudioContext;
+    globalThis.matchMedia = () => ({ matches: false });
+
+    try {
+      defaultSetMuted(false);
+
+      // SSR safety
+      assert.deepEqual(vTono.getSSRProps(), {});
+
+      // Plugin registration
+      const registered = new Map();
+      const fakeApp = {
+        directive(name, dir) {
+          registered.set(name, dir);
+          return fakeApp;
+        },
+      };
+      tonoPlugin.install(fakeApp);
+      assert.equal(registered.get("tono"), vTono);
+
+      // Default vTono listener lifecycle (mounted, arg, modifiers, updated, unmounted)
+      const defaultEl = createMockElement();
+      vTono.mounted(defaultEl, { value: "stage-drop" });
+      assert.deepEqual([...defaultEl.listeners.keys()], ["click"]);
+      vTono.updated(defaultEl, { value: "tap", arg: "hover" });
+      assert.deepEqual([...defaultEl.listeners.keys()], ["pointerenter"]);
+      vTono.updated(defaultEl, { value: "switch", modifiers: { focus: true } });
+      assert.deepEqual([...defaultEl.listeners.keys()], ["focusin"]);
+      vTono.updated(defaultEl, { value: false });
+      assert.deepEqual([...defaultEl.listeners.keys()], []);
+      vTono.updated(defaultEl, { value: "switch" });
+      vTono.unmounted(defaultEl);
+      assert.deepEqual([...defaultEl.listeners.keys()], []);
+
+      // Isolated instance directive verifies exact Web Audio oscillator synthesis & touch guard
+      const instance = createTono({ storageKey: false, hoverThrottleMs: 0 });
+      const dir = createTonoDirective(instance);
+      const el = createMockElement();
+      dir.mounted(el, { value: "stage-drop" });
+      assert.deepEqual([...el.listeners.keys()], ["click"]);
+      el.dispatch("click");
+      assert.equal(mock.events.filter((e) => e.kind === "start").length, 2);
+
+      // Update with binding.arg = "hover" and bare preset
+      dir.updated(el, { value: "tap", arg: "hover" });
+      assert.deepEqual([...el.listeners.keys()], ["pointerenter"]);
+      // Touch pointerType suppressed
+      el.dispatch("pointerenter", { pointerType: "touch" });
+      assert.equal(mock.events.filter((e) => e.kind === "start").length, 2);
+      // Mouse pointerType plays tap (2 oscs)
+      el.dispatch("pointerenter", { pointerType: "mouse" });
+      assert.equal(mock.events.filter((e) => e.kind === "start").length, 4);
+
+      // Update with modifier focus + object options
+      dir.updated(el, {
+        value: { preset: "confirm", volume: 0.5, pitch: 1.2 },
+        modifiers: { focus: true },
+      });
+      assert.deepEqual([...el.listeners.keys()], ["focusin"]);
+      el.dispatch("focusin");
+      assert.equal(mock.events.filter((e) => e.kind === "start").length, 7);
+
+      // Disable with false -> removes all listeners
+      dir.updated(el, { value: false });
+      assert.deepEqual([...el.listeners.keys()], []);
+
+      // Re-enable then unmount -> cleans up all listeners
+      dir.updated(el, { value: "switch" });
+      assert.deepEqual([...el.listeners.keys()], ["click"]);
+      dir.unmounted(el);
+      assert.deepEqual([...el.listeners.keys()], []);
+
+      // Mechanical pack plugin + directive
+      const mech = createTono({ storageKey: false, pack: "mechanical" });
+      const mechDir = createTonoDirective(mech);
+      const mechPlugin = createTonoPlugin(mech);
+      const mechReg = new Map();
+      mechPlugin.install({
+        directive(name, d) {
+          mechReg.set(name, d);
+        },
+      });
+      assert.ok(mechReg.get("tono"));
+
+      const el2 = createMockElement();
+      mechDir.mounted(el2, { value: "switch" });
+      el2.dispatch("click");
+      const lastStart = mock.events.filter((e) => e.kind === "start").at(-1);
+      assert.equal(lastStart.type, "triangle");
+      mechDir.unmounted(el2);
+    } finally {
+      defaultSetMuted(prevMuted);
+      globalThis.AudioContext = prevAudio;
+      globalThis.matchMedia = prevMatch;
+    }
+  });
+
+  it("Svelte action use:tono & tonoMuted store support update, destroy, custom instances, and Svelte store contract", () => {
+    const prevAudio = globalThis.AudioContext;
+    const prevMatch = globalThis.matchMedia;
+    const prevMuted = defaultIsMuted();
+    const mock = createMockAudioContext();
+    globalThis.AudioContext = mock.MockAudioContext;
+    globalThis.matchMedia = () => ({ matches: false });
+
+    try {
+      defaultSetMuted(false);
+
+      // Default action lifecycle
+      const defaultNode = createMockElement();
+      const defaultAction = svelteTono(defaultNode, "hover:hover-tick click:tap");
+      assert.deepEqual([...defaultNode.listeners.keys()].sort(), [
+        "click",
+        "pointerenter",
+      ]);
+      defaultAction.update(null);
+      assert.deepEqual([...defaultNode.listeners.keys()], []);
+      defaultAction.update("confirm");
+      assert.deepEqual([...defaultNode.listeners.keys()], ["click"]);
+      defaultAction.destroy();
+      assert.deepEqual([...defaultNode.listeners.keys()], []);
+
+      // Isolated instance verifies Web Audio synthesis, force: true while muted, and pack profile
+      const instance = createTono({ storageKey: false, hoverThrottleMs: 0 });
+      const node = createMockElement();
+      const action = svelteTono(node, {
+        hover: "hover-tick",
+        click: "tap",
+        instance,
+      });
+      assert.deepEqual([...node.listeners.keys()].sort(), [
+        "click",
+        "pointerenter",
+      ]);
+      node.dispatch("click");
+      assert.equal(mock.events.filter((e) => e.kind === "start").length, 2);
+
+      // Update to object options with force: true while muted
+      instance.setMuted(true);
+      action.update({ click: "switch", volume: 0.6, force: true, instance });
+      assert.deepEqual([...node.listeners.keys()], ["click"]);
+      node.dispatch("click");
+      assert.equal(mock.events.filter((e) => e.kind === "start").length, 3);
+      action.destroy();
+      assert.deepEqual([...node.listeners.keys()], []);
+
+      // Custom isolated instance via createTonoAction & createTonoMutedStore
+      const custom = createTono({
+        storageKey: false,
+        pack: "minimal",
+        muted: true,
+      });
+      const customAction = createTonoAction(custom);
+      const customNode = createMockElement();
+      const customHandle = customAction(customNode, {
+        preset: "hover-tick",
+        force: true,
+      });
+      customNode.dispatch("pointerenter", { pointerType: "mouse" });
+      assert.equal(
+        mock.events.filter((e) => e.kind === "start").at(-1).type,
+        "sine",
+      );
+      customHandle.destroy();
+
+      // Svelte store contract: immediate synchronous emission on subscribe() + live updates
+      const customSeen = [];
+      const store = createTonoMutedStore(custom);
+      const unsubCustom = store.subscribe((m) => customSeen.push(m));
+      assert.deepEqual(customSeen, [true]);
+      assert.equal(store.isMuted(), true);
+      assert.equal(store.toggleMuted(), false);
+      assert.equal(store.setMuted(true), true);
+      assert.deepEqual(customSeen, [true, false, true]);
+      unsubCustom();
+      store.toggleMuted();
+      assert.deepEqual(customSeen, [true, false, true]);
+
+      // Default singleton store syncs with defaultSetMuted
+      defaultSetMuted(false);
+      const defaultSeen = [];
+      const unsubDefault = tonoMuted.subscribe((m) => defaultSeen.push(m));
+      defaultSetMuted(true);
+      assert.deepEqual(defaultSeen, [false, true]);
+      unsubDefault();
+    } finally {
+      defaultSetMuted(prevMuted);
+      globalThis.AudioContext = prevAudio;
+      globalThis.matchMedia = prevMatch;
+    }
   });
 });

@@ -4,6 +4,18 @@ All notable changes to **@roier/tono** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-09
+
+### Added
+- **Zero-dependency Vue 3 subpath (`@roier/tono/vue`)**:
+  - Exported SSR-safe `vTono` directive (`mounted`, `updated`, `unmounted`, `getSSRProps`), `tonoPlugin`, `createTonoDirective(instance?)`, and `createTonoPlugin(instance?)` (`dist/vue.mjs` `0.46 KB` gzipped + `dist/vue.d.ts`).
+  - Supports string shorthand (`v-tono="'stage-drop'"`), multi-event strings (`v-tono="'hover:hover-tick click:confirm'"`), Vue directive args/modifiers (`v-tono:hover="'tap'"`, `v-tono.focus="'switch'"`), custom presets registered via `registerPreset()`, reactive disabling (`false` / `null`), and structured options (`{ hover, click, focus, preset, event, volume, pitch, force, instance }`) with touch/coarse-pointer hover suppression.
+- **Zero-dependency Svelte subpath (`@roier/tono/svelte`)**:
+  - Exported `tono` Svelte action (`use:tono`), `createTonoAction(instance?)`, `tonoMuted`, and `createTonoMutedStore(instance?)` (`dist/svelte.mjs` `0.37 KB` gzipped + `dist/svelte.d.ts`).
+  - `tonoMuted` implements Svelte's reactive store contract (`subscribe` emits synchronously and syncs live with `setMuted()` and `[tono-toggle]`) plus `setMuted()`, `toggleMuted()`, and `isMuted()` helpers.
+- **Shared strict-TypeScript element binding (`dist/element.mjs` + `dist/element.d.ts`)**: Shared lifecycle binding helper backing `@roier/tono/vue` and `@roier/tono/svelte` without bloating `dist/tono.min.js` (`2.42 KB` gzipped).
+- **Unit & headless Chromium integration tests**: Added `.d.ts` declaration parity checks, Vue/Svelte lifecycle & store unit tests, and native Chromium ESM browser verification for `@roier/tono/vue` and `@roier/tono/svelte`.
+
 ## [1.2.0] - 2026-12-02
 
 ### Added
