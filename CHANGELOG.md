@@ -4,6 +4,14 @@ All notable changes to **@roier/tono** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-12-13
+
+### Added
+- **Per-element volume & pitch attribute modifiers**:
+  - Added strictly typed `TonoAttrModifiers` interface and `parseTonoModifiers(rawVolume?, rawPitch?)` helper in `@roier/tono` with finite bounds validation (`volume` in `[0, 2]`, `pitch` in `[0.25, 4]`; invalid, non-finite, or out-of-bounds values are ignored cleanly).
+  - Updated `bindDom()` and `@roier/tono/vue` / `@roier/tono/svelte` (`element.mjs`) to apply `tono-volume` / `data-tono-volume` and `tono-pitch` / `data-tono-pitch` modifiers automatically while keeping `dist/tono.min.js` within the `<= 2.5 KB` gzipped budget (`2.50 KB` gz / `2559 B`).
+  - Added unit tests for `parseTonoModifiers()`, `bindDom()` attribute scaling/muting/bounds fallback, and framework element overrides, plus a headless Chromium integration test verifying real Web Audio `GainNode` and `OscillatorNode` scaling.
+
 ## [1.3.0] - 2026-12-09
 
 ### Added

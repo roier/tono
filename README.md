@@ -18,7 +18,7 @@
 
 **Tactile Web Audio micro-sound UI kit — 1-line CDN + HTML attributes, ESM, or React hooks, 0 KB external audio assets.**
 
-Tono synthesizes subtle, physical UI micro-sounds directly in the browser using the native Web Audio API. No `.mp3` files, no network waterfalls, no runtime dependencies, strict TypeScript declarations, and **`~2.4 KB` gzipped**.
+Tono synthesizes subtle, physical UI micro-sounds directly in the browser using the native Web Audio API. No `.mp3` files, no network waterfalls, no runtime dependencies, strict TypeScript declarations, and **`~2.5 KB` gzipped**.
 
 > Try every preset live at **[lab.roier.systems/tono](https://lab.roier.systems/tono)** or read the engineering deep dive: **[How Tono Was Built](https://blog.roier.systems/tono-tactile-web-audio-ui-kit)**.
 
@@ -29,13 +29,13 @@ Tono synthesizes subtle, physical UI micro-sounds directly in the browser using 
 Add one `<script>` tag and annotate any element with `tono="..."` or `data-tono="..."`:
 
 ```html
-<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.3.0/dist/tono.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.0/dist/tono.min.js"></script>
 ```
 
 Choose a curated sound pack (`editorial`, `mechanical`, or `minimal`) directly on the script tag:
 
 ```html
-<script defer data-tono-pack="mechanical" src="https://cdn.jsdelivr.net/gh/roier/tono@1.3.0/dist/tono.min.js"></script>
+<script defer data-tono-pack="mechanical" src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.0/dist/tono.min.js"></script>
 ```
 
 ### HTML Attribute Ergonomics
@@ -51,6 +51,11 @@ Choose a curated sound pack (`editorial`, `mechanical`, or `minimal`) directly o
 <!-- Multi-event syntax (hover, click, focus) -->
 <button tono="hover:hover-tick click:stage-drop focus:switch">
   Deploy Release
+</button>
+
+<!-- Per-element volume [0, 2] & pitch [0.25, 4] modifiers -->
+<button data-tono="confirm" data-tono-volume="0.6" data-tono-pitch="1.1">
+  Soft Bright Confirm
 </button>
 
 <!-- Zero-JS mute toggle (persists to localStorage, syncs aria-pressed & data-tono-muted) -->
@@ -225,6 +230,7 @@ Zero-dependency Svelte 4/5 action and reactive store (`~0.37 KB` gzipped):
 - `subscribe(listener)` — Subscribes `(muted: boolean) => void` to mute state transitions and returns an unsubscribe cleanup function.
 - `bindDom(root?)` — Attaches delegated event listeners (including `visibilitychange` suspend/resume) on `root` (defaults to `document`) and returns a cleanup function.
 - `parseTonoAttr(raw)` — Parses a `tono` / `data-tono` attribute string into an event-to-preset map.
+- `parseTonoModifiers(rawVolume?, rawPitch?)` — Parses and bounds-validates `tono-volume` / `data-tono-volume` (`[0, 2]`) and `tono-pitch` / `data-tono-pitch` (`[0.25, 4]`) into a `TonoAttrModifiers` object.
 - `TONO_PRESETS` — Frozen tuple of all 8 built-in preset names.
 
 ### React (`@roier/tono/react`)

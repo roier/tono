@@ -23,6 +23,12 @@ export interface TonoPlayOptions {
     /** Play even if muted or prefers-reduced-motion is enabled */
     force?: boolean;
 }
+export interface TonoAttrModifiers {
+    /** Validated element volume multiplier in [0, 2] */
+    volume?: number;
+    /** Validated element pitch multiplier in [0.25, 4] */
+    pitch?: number;
+}
 export interface TonoConfig {
     /** Initial mute state (overrides localStorage if explicitly set) */
     muted?: boolean;
@@ -50,6 +56,7 @@ export interface TonoInstance {
 }
 export declare const TONO_PRESETS: readonly TonoPreset[];
 export declare function parseTonoAttr(raw: string | null | undefined): Partial<Record<TonoEvent, TonoPreset>>;
+export declare function parseTonoModifiers(rawVolume?: string | null, rawPitch?: string | null): TonoAttrModifiers;
 export declare function createTono(config?: TonoConfig): TonoInstance;
 export declare const play: TonoInstance["play"];
 export declare const registerPreset: TonoInstance["registerPreset"];

@@ -899,4 +899,101 @@ describe("Tono CDN browser integration (Chromium)", () => {
       server.close();
     }
   });
+
+  it("applies data-tono-volume and data-tono-pitch attribute modifiers in Chromium", async () => {
+    const chromePath = findChromeBinary();
+    assert.ok(chromePath, "Chromium binary not found for browser test");
+
+    const modHtml = `<!doctype html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <script defer src="/dist/tono.min.js"></script>
+        </head>
+        <body>
+          <button id="btn-scaled" type="button" data-tono="switch" data-tono-volume="0.6" data-tono-pitch="1.1">Scaled</button>
+          <button id="btn-invalid" type="button" tono="switch" tono-volume="9" tono-pitch="0">Invalid</button>
+          <button id="btn-silent" type="button" data-tono="switch" data-tono-volume="0">Silent</button>
+        </body>
+      </html>`;
+
+    const { server, url } = await startStaticServer({
+      "/modifiers.html": { mime: "text/html; charset=utf-8", body: modHtml },
+    });
+    const cdp = await launchChromiumCdp(chromePath);
+    const consoleErrors = [];
+    const pageErrors = [];
+
+    try {
+      await cdp.send("Page.enable");
+      await cdp.send("Runtime.enable");
+      cdp.on("Runtime.exceptionThrown", (p) => {
+        pageErrors.push(p.exceptionDetails?.text || "exception");
+      });
+      cdp.on("Runtime.consoleAPICalled", (p) => {
+        if (p.type === "error") {
+          consoleErrors.push(p.args.map((a) => a.value || a.description).join(" "));
+        }
+      });
+
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `
+          window.__modNodes = [];
+          const OrigCtx = window.AudioContext || window.webkitAudioContext;
+          if (OrigCtx) {
+            let lastPeak = 0;
+            const origCreateGain = OrigCtx.prototype.createGain;
+            OrigCtx.prototype.createGain = function () {
+              const g = origCreateGain.apply(this, arguments);
+              const origRamp = g.gain.linearRampToValueAtTime.bind(g.gain);
+              g.gain.linearRampToValueAtTime = function (v, t) {
+                lastPeak = v;
+                return origRamp(v, t);
+              };
+              return g;
+            };
+            const origCreateOsc = OrigCtx.prototype.createOscillator;
+            OrigCtx.prototype.createOscillator = function () {
+              const osc = origCreateOsc.apply(this, arguments);
+              let f0 = 0;
+              const origSet = osc.frequency.setValueAtTime.bind(osc.frequency);
+              osc.frequency.setValueAtTime = function (v, t) {
+                f0 = v;
+                return origSet(v, t);
+              };
+              const origStart = osc.start;
+              osc.start = function () {
+                window.__modNodes.push({ f0, peak: lastPeak });
+                return origStart.apply(this, arguments);
+              };
+              return osc;
+            };
+          }
+        `,
+      });
+
+      const loaded = new Promise((resolve) => cdp.on("Page.loadEventFired", resolve));
+      await cdp.send("Page.navigate", { url: `${url}/modifiers.html` });
+      await loaded;
+
+      const res = await cdp.evaluate(`(() => {
+        document.getElementById('btn-scaled').click();
+        document.getElementById('btn-invalid').click();
+        document.getElementById('btn-silent').click();
+        return window.__modNodes;
+      })()`);
+
+      assert.equal(res.length, 2);
+      assert.ok(Math.abs(res[0].f0 - 587 * 1.1) < 1e-3);
+      assert.ok(Math.abs(res[0].peak - 0.032 * 0.6) < 1e-5);
+      assert.ok(Math.abs(res[1].f0 - 587) < 1e-3);
+      assert.ok(Math.abs(res[1].peak - 0.032) < 1e-5);
+
+      assert.deepEqual(consoleErrors, [], "Expected 0 console errors");
+      assert.deepEqual(pageErrors, [], "Expected 0 uncaught page errors");
+    } finally {
+      await cdp.close();
+      server.close();
+    }
+  });
 });

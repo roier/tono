@@ -1,4 +1,4 @@
-import { play as defaultPlay } from "./index.mjs";
+import { play as defaultPlay, parseTonoModifiers } from "./index.mjs";
 function isTouchHover(ev) {
   const pe = ev;
   if (pe.pointerType === "touch")
@@ -88,6 +88,9 @@ function resolveBinding(value, forcedEvent) {
     instance: value.instance
   };
 }
+function readElementAttr(el, name) {
+  return el.getAttribute(name) ?? el.getAttribute(`data-${name}`);
+}
 export function attachTonoElement(el, initialValue, defaultInstance, initialForcedEvent) {
   if (!el || typeof el.addEventListener !== "function") {
     return {
@@ -106,10 +109,12 @@ export function attachTonoElement(el, initialValue, defaultInstance, initialForc
     const { events, playOpts, instance } = resolveBinding(value, forcedEvent);
     const activeInstance = instance ?? defaultInstance;
     const trigger = (preset) => {
+      const attrMods = typeof el.getAttribute === "function" ? parseTonoModifiers(readElementAttr(el, "tono-volume"), readElementAttr(el, "tono-pitch")) : undefined;
+      const mergedOpts = attrMods && (attrMods.volume !== undefined || attrMods.pitch !== undefined) ? { ...attrMods, ...playOpts } : playOpts;
       if (activeInstance)
-        activeInstance.play(preset, playOpts);
+        activeInstance.play(preset, mergedOpts);
       else
-        defaultPlay(preset, playOpts);
+        defaultPlay(preset, mergedOpts);
     };
     const listen = (type, fn) => {
       el.addEventListener(type, fn);

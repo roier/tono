@@ -11,6 +11,7 @@ import {
   createTono,
   isMuted as defaultIsMuted,
   parseTonoAttr,
+  parseTonoModifiers,
   play as defaultPlay,
   registerPreset as defaultRegisterPreset,
   setMuted as defaultSetMuted,
@@ -145,6 +146,34 @@ describe("parseTonoAttr", () => {
     });
     assert.deepEqual(parseTonoAttr(""), {});
     assert.deepEqual(parseTonoAttr(null), {});
+  });
+});
+
+describe("parseTonoModifiers", () => {
+  it("parses valid volume [0, 2] and pitch [0.25, 4] attributes", () => {
+    assert.deepEqual(parseTonoModifiers("0.6", "1.1"), {
+      volume: 0.6,
+      pitch: 1.1,
+    });
+    assert.deepEqual(parseTonoModifiers(" 0 ", " 0.25 "), {
+      volume: 0,
+      pitch: 0.25,
+    });
+    assert.deepEqual(parseTonoModifiers("2", "4"), {
+      volume: 2,
+      pitch: 4,
+    });
+  });
+
+  it("rejects out-of-bounds, non-finite, and empty modifier values", () => {
+    assert.deepEqual(parseTonoModifiers("-0.1", "0"), {});
+    assert.deepEqual(parseTonoModifiers("2.01", "4.1"), {});
+    assert.deepEqual(parseTonoModifiers("0.6", "0.24"), { volume: 0.6 });
+    assert.deepEqual(parseTonoModifiers("99", "1.5"), { pitch: 1.5 });
+    assert.deepEqual(parseTonoModifiers("NaN", "Infinity"), {});
+    assert.deepEqual(parseTonoModifiers("abc", "-Infinity"), {});
+    assert.deepEqual(parseTonoModifiers("", "   "), {});
+    assert.deepEqual(parseTonoModifiers(null, undefined), {});
   });
 });
 
@@ -607,6 +636,89 @@ describe("TONO_PRESETS & createTono", () => {
       globalThis.matchMedia = prevMatch;
     }
   });
+
+  it("applies per-element volume and pitch attribute modifiers in bindDom() with bounds validation", () => {
+    const prevAudio = globalThis.AudioContext;
+    const prevMatch = globalThis.matchMedia;
+    const { MockAudioContext, events } = createMockAudioContext();
+    globalThis.AudioContext = MockAudioContext;
+    globalThis.matchMedia = () => ({ matches: false });
+
+    const listeners = new Map();
+    const makeEl = (attrs) => {
+      const el = {
+        getAttribute: (name) => attrs[name] ?? null,
+        closest: (sel) => (sel.includes("[tono]") ? el : null),
+        matches: (sel) => sel.includes("[tono]"),
+      };
+      return el;
+    };
+    const mockRoot = {
+      querySelectorAll: () => [],
+      addEventListener: (type, fn) => listeners.set(type, fn),
+      removeEventListener: (type) => listeners.delete(type),
+    };
+
+    try {
+      const tono = createTono({ storageKey: false, hoverThrottleMs: 0 });
+      const unbind = tono.bindDom(mockRoot);
+
+      // data-tono-volume="0.6" and data-tono-pitch="1.1" scale gain & frequency
+      const scaledEl = makeEl({
+        "data-tono": "click:switch hover:switch focus:switch",
+        "data-tono-volume": "0.6",
+        "data-tono-pitch": "1.1",
+      });
+      listeners.get("click")({ target: scaledEl });
+      listeners.get("pointerover")({
+        target: scaledEl,
+        relatedTarget: null,
+        pointerType: "mouse",
+      });
+      listeners.get("focusin")({ target: scaledEl });
+
+      const freqSets = events.filter((e) => e.kind === "freq-set");
+      const gainPeaks = events.filter((e) => e.kind === "gain-peak");
+      assert.equal(freqSets.length, 3);
+      assert.equal(gainPeaks.length, 3);
+      for (const f of freqSets) assert.ok(Math.abs(f.val - 587 * 1.1) < 1e-6);
+      for (const g of gainPeaks) assert.ok(Math.abs(g.val - 0.032 * 0.6) < 1e-6);
+
+      // Shorthand tono-volume / tono-pitch attributes work identically
+      const shortEl = makeEl({
+        tono: "switch",
+        "tono-volume": "0.5",
+        "tono-pitch": "1.5",
+      });
+      listeners.get("click")({ target: shortEl });
+      assert.ok(Math.abs(events.filter((e) => e.kind === "freq-set").at(-1).val - 587 * 1.5) < 1e-6);
+      assert.ok(Math.abs(events.filter((e) => e.kind === "gain-peak").at(-1).val - 0.032 * 0.5) < 1e-6);
+
+      // data-tono-volume="0" silences the element cleanly
+      const silentEl = makeEl({
+        "data-tono": "switch",
+        "data-tono-volume": "0",
+      });
+      const startsBeforeSilent = events.filter((e) => e.kind === "start").length;
+      listeners.get("click")({ target: silentEl });
+      assert.equal(events.filter((e) => e.kind === "start").length, startsBeforeSilent);
+
+      // Out-of-bounds modifiers are rejected and fall back to default 1.0 multipliers
+      const invalidEl = makeEl({
+        "data-tono": "switch",
+        "data-tono-volume": "5",
+        "data-tono-pitch": "0",
+      });
+      listeners.get("click")({ target: invalidEl });
+      assert.equal(events.filter((e) => e.kind === "freq-set").at(-1).val, 587);
+      assert.equal(events.filter((e) => e.kind === "gain-peak").at(-1).val, 0.032);
+
+      unbind();
+    } finally {
+      globalThis.AudioContext = prevAudio;
+      globalThis.matchMedia = prevMatch;
+    }
+  });
 });
 
 describe("@roier/tono/react & declaration parity", () => {
@@ -941,6 +1053,35 @@ describe("@roier/tono/vue & @roier/tono/svelte & declaration parity", () => {
       defaultSetMuted(true);
       assert.deepEqual(defaultSeen, [false, true]);
       unsubDefault();
+
+      // Element attribute modifiers (data-tono-volume / data-tono-pitch) fall back cleanly
+      // and allow explicit JS options to override individual fields
+      const attrAttrs = {
+        "data-tono-volume": "0.5",
+        "data-tono-pitch": "1.2",
+      };
+      const attrEl = {
+        ...createMockElement(),
+        getAttribute: (k) => attrAttrs[k] ?? null,
+      };
+      const attrInst = createTono({ storageKey: false });
+      const attrAction = createTonoAction(attrInst)(attrEl, "switch");
+      attrEl.dispatch("click");
+      assert.ok(
+        Math.abs(mock.events.filter((e) => e.kind === "freq-set").at(-1).val - 587 * 1.2) < 1e-6,
+      );
+      assert.ok(
+        Math.abs(mock.events.filter((e) => e.kind === "gain-peak").at(-1).val - 0.032 * 0.5) < 1e-6,
+      );
+      attrAction.update({ click: "switch", volume: 0.8 });
+      attrEl.dispatch("click");
+      assert.ok(
+        Math.abs(mock.events.filter((e) => e.kind === "freq-set").at(-1).val - 587 * 1.2) < 1e-6,
+      );
+      assert.ok(
+        Math.abs(mock.events.filter((e) => e.kind === "gain-peak").at(-1).val - 0.032 * 0.8) < 1e-6,
+      );
+      attrAction.destroy();
     } finally {
       defaultSetMuted(prevMuted);
       globalThis.AudioContext = prevAudio;

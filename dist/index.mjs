@@ -35,10 +35,11 @@ function parseAttr(raw, extra) {
   const map = {};
   if (!raw)
     return map;
-  for (const token of raw.trim().split(/[\s,;]+/)) {
+  for (const rawTok of raw.trim().split(/[\s,;]+/)) {
+    const token = rawTok.toLowerCase();
     const colonIdx = token.indexOf(":");
-    const ev = colonIdx > 0 ? token.slice(0, colonIdx).toLowerCase() : "";
-    const preset = (colonIdx !== -1 ? token.slice(colonIdx + 1) : token).toLowerCase();
+    const ev = colonIdx > 0 ? token.slice(0, colonIdx) : "";
+    const preset = token.slice(colonIdx + 1);
     if (!preset || !PRESET_SET.has(preset) && !extra?.has(preset))
       continue;
     if (colonIdx !== -1) {
@@ -52,6 +53,26 @@ function parseAttr(raw, extra) {
 }
 function parseTonoAttr(raw) {
   return parseAttr(raw);
+}
+function parseBoundNum(raw, min, max) {
+  const s = raw?.trim();
+  if (!s)
+    return;
+  const n = +s;
+  return n >= min && n <= max ? n : undefined;
+}
+function readAttr(el, name) {
+  return el.getAttribute(name) ?? el.getAttribute("data-" + name);
+}
+function parseTonoModifiers(rawVolume, rawPitch) {
+  const mods = {};
+  const volume = parseBoundNum(rawVolume, 0, 2);
+  const pitch = parseBoundNum(rawPitch, 0.25, 4);
+  if (volume !== undefined)
+    mods.volume = volume;
+  if (pitch !== undefined)
+    mods.pitch = pitch;
+  return mods;
 }
 function getDoc() {
   return typeof document !== "undefined" ? document : null;
@@ -83,6 +104,9 @@ function callCtx(ctx, method) {
 function closestEl(target, selector) {
   const el = target;
   return el && typeof el.closest === "function" ? el.closest(selector) : null;
+}
+function closestAttr(target) {
+  return closestEl(target, ATTR_SELECTOR);
 }
 function scheduleTone(ctx, spec, volume, pitch, pack) {
   const [pm, dm, gm, wave] = pack;
@@ -146,7 +170,7 @@ function createTono(config = {}) {
   }
   function syncToggleUI(scope) {
     const doc = getDoc();
-    const roots = scope ? [scope] : boundRoots.size > 0 ? Array.from(boundRoots) : doc ? [doc] : [];
+    const roots = scope ? [scope] : boundRoots.size > 0 ? [...boundRoots] : doc ? [doc] : [];
     const val = String(muted);
     for (const root of roots) {
       if ("querySelectorAll" in root) {
@@ -174,7 +198,7 @@ function createTono(config = {}) {
   }
   function setMuted(next) {
     const prev = muted;
-    muted = Boolean(next);
+    muted = !!next;
     if (storageKey) {
       try {
         globalThis.localStorage?.setItem(storageKey, String(muted));
@@ -192,12 +216,8 @@ function createTono(config = {}) {
     const recipe = customPresets.get(key) ?? (PRESET_SET.has(key) ? PRESET_RECIPES[key] : undefined);
     if (!recipe)
       return false;
-    if (!opts.force) {
-      if (muted)
-        return false;
-      if (respectReducedMotion && matchQuery("(prefers-reduced-motion: reduce)")) {
-        return false;
-      }
+    if (!opts.force && (muted || respectReducedMotion && matchQuery("(prefers-reduced-motion: reduce)"))) {
+      return false;
     }
     if (key === "hover-tick" && !opts.force) {
       const now = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -216,8 +236,11 @@ function createTono(config = {}) {
       scheduleTone(ctx, tone, volume, pitch, pack);
     return true;
   }
-  function getAttrSpec(el) {
-    return parseAttr(el.getAttribute("tono") ?? el.getAttribute("data-tono"), customPresets);
+  function triggerEl(el, ev) {
+    const preset = el && parseAttr(readAttr(el, "tono"), customPresets)[ev];
+    if (!preset)
+      return;
+    play(preset, parseTonoModifiers(readAttr(el, "tono-volume"), readAttr(el, "tono-pitch")));
   }
   function bindDom(root) {
     const target = root ?? getDoc();
@@ -240,28 +263,21 @@ function createTono(config = {}) {
         }
         return;
       }
-      const el = closestEl(ev.target, ATTR_SELECTOR);
-      const clickPreset = el && getAttrSpec(el).click;
-      if (clickPreset)
-        play(clickPreset);
+      triggerEl(closestAttr(ev.target), "click");
     };
     const onPointerOver = (ev) => {
       const pe = ev;
-      if (ignoreTouchHover && (pe.pointerType === "touch" || pe.pointerType !== "mouse" && pe.pointerType !== "pen" && matchQuery("(pointer: coarse)"))) {
+      const pt = pe.pointerType;
+      if (ignoreTouchHover && (pt === "touch" || pt !== "mouse" && pt !== "pen" && matchQuery("(pointer: coarse)"))) {
         return;
       }
-      const el = closestEl(pe.target, ATTR_SELECTOR);
-      if (!el || closestEl(pe.relatedTarget, ATTR_SELECTOR) === el)
+      const el = closestAttr(pe.target);
+      if (!el || closestAttr(pe.relatedTarget) === el)
         return;
-      const hoverPreset = getAttrSpec(el).hover;
-      if (hoverPreset)
-        play(hoverPreset);
+      triggerEl(el, "hover");
     };
     const onFocusIn = (ev) => {
-      const el = closestEl(ev.target, ATTR_SELECTOR);
-      const focusPreset = el && getAttrSpec(el).focus;
-      if (focusPreset)
-        play(focusPreset);
+      triggerEl(closestAttr(ev.target), "focus");
     };
     const visDoc = "visibilityState" in target ? target : target.ownerDocument ?? getDoc();
     const onVisibilityChange = () => {
@@ -323,6 +339,7 @@ export {
   createTono,
   isMuted,
   parseTonoAttr,
+  parseTonoModifiers,
   play,
   registerPreset,
   setMuted,

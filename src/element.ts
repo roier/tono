@@ -1,4 +1,4 @@
-import { play as defaultPlay } from "./index.js";
+import { play as defaultPlay, parseTonoModifiers } from "./index.js";
 import type {
   TonoEvent,
   TonoInstance,
@@ -146,6 +146,10 @@ function resolveBinding(
   };
 }
 
+function readElementAttr(el: Element, name: string): string | null {
+  return el.getAttribute(name) ?? el.getAttribute(`data-${name}`);
+}
+
 export function attachTonoElement(
   el: Element,
   initialValue: TonoElementBinding,
@@ -171,8 +175,20 @@ export function attachTonoElement(
     const { events, playOpts, instance } = resolveBinding(value, forcedEvent);
     const activeInstance = instance ?? defaultInstance;
     const trigger = (preset: string): void => {
-      if (activeInstance) activeInstance.play(preset, playOpts);
-      else defaultPlay(preset, playOpts);
+      const attrMods =
+        typeof el.getAttribute === "function"
+          ? parseTonoModifiers(
+              readElementAttr(el, "tono-volume"),
+              readElementAttr(el, "tono-pitch"),
+            )
+          : undefined;
+      const mergedOpts =
+        attrMods &&
+        (attrMods.volume !== undefined || attrMods.pitch !== undefined)
+          ? { ...attrMods, ...playOpts }
+          : playOpts;
+      if (activeInstance) activeInstance.play(preset, mergedOpts);
+      else defaultPlay(preset, mergedOpts);
     };
 
     const listen = (type: string, fn: EventListener): void => {
