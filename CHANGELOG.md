@@ -4,6 +4,15 @@ All notable changes to **@roier/tono** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **No-code & platform integration guides (`guides/`)**:
+  - Added [`guides/webflow.md`](./guides/webflow.md) covering Site Settings Head Code, Webflow Designer Custom Attributes (`data-tono`, `data-tono-volume`, `data-tono-pitch`, `data-tono-toggle`), CMS Collection Lists, Webflow Form `confirm` / `error` state observer, and strict CSP headers.
+  - Added [`guides/framer.md`](./guides/framer.md) covering CDN Site Settings + `TonoOverrides.tsx` Code Overrides, typed `@roier/tono/react` Code Components (`useTono`, `useTonoMuted`), SPA route transitions, and strict CSP headers.
+  - Added [`guides/shopify-liquid.md`](./guides/shopify-liquid.md) covering `layout/theme.liquid` (CDN and self-hosted `asset_url`), `config/settings_schema.json` sound pack selector, `snippets/tono-sound-toggle.liquid`, cart/variant/search annotations, and strict CSP / Core Web Vitals notes.
+  - Linked all three guides from [`README.md`](./README.md) and included `guides` and `CHANGELOG.md` in `package.json` `files`.
+
 ## [1.4.0] - 2026-12-13
 
 ### Added

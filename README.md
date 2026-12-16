@@ -195,6 +195,16 @@ Zero-dependency Svelte 4/5 action and reactive store (`~0.37 KB` gzipped):
 
 ---
 
+## No-Code & Platform Integration Guides
+
+Step-by-step production guides covering CDN `<script defer>` placement, `data-tono` / `data-tono-toggle` attributes, strict Content-Security-Policy (CSP) headers, and platform-specific wiring:
+
+- **[Webflow Integration Guide](./guides/webflow.md)** — Site Settings Head Code, Designer Custom Attributes, CMS Collection Lists, Webflow Form `confirm` / `error` observer, and strict CSP.
+- **[Framer Integration Guide](./guides/framer.md)** — Site Settings CDN + `TonoOverrides.tsx` Code Overrides, typed `@roier/tono/react` Code Components (`useTono`, `useTonoMuted`), SPA route transitions, and strict CSP.
+- **[Shopify Liquid Integration Guide](./guides/shopify-liquid.md)** — `layout/theme.liquid`, Theme Editor sound-pack settings (`config/settings_schema.json`), `snippets/tono-sound-toggle.liquid`, Dawn/Horizon cart & variant cues, and strict CSP / CWV notes.
+
+---
+
 ## Presets
 
 | Preset | Default Event | Acoustic Character | Best For |

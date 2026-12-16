@@ -54,6 +54,8 @@
   "files": [
     "dist",
     "assets",
+    "guides",
+    "CHANGELOG.md",
     "README.md",
     "LICENSE"
   ],
