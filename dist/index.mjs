@@ -74,12 +74,13 @@ function parseTonoModifiers(rawVolume, rawPitch) {
     mods.pitch = pitch;
   return mods;
 }
+var G = globalThis;
 function getDoc() {
   return typeof document !== "undefined" ? document : null;
 }
 function matchQuery(query) {
   try {
-    return globalThis.matchMedia?.(query).matches ?? false;
+    return G.matchMedia?.(query).matches ?? false;
   } catch {
     return false;
   }
@@ -88,13 +89,11 @@ function readStorage(key) {
   if (!key)
     return null;
   try {
-    const val = globalThis.localStorage?.getItem(key);
-    if (val === "true" || val === "1")
-      return true;
-    if (val === "false" || val === "0")
-      return false;
-  } catch {}
-  return null;
+    const val = G.localStorage?.getItem(key);
+    return val === "true" || val === "1" ? true : val === "false" || val === "0" ? false : null;
+  } catch {
+    return null;
+  }
 }
 function callCtx(ctx, method) {
   try {
@@ -102,8 +101,7 @@ function callCtx(ctx, method) {
   } catch {}
 }
 function closestEl(target, selector) {
-  const el = target;
-  return el && typeof el.closest === "function" ? el.closest(selector) : null;
+  return target?.closest?.(selector) ?? null;
 }
 function closestAttr(target) {
   return closestEl(target, ATTR_SELECTOR);
@@ -136,9 +134,9 @@ function scheduleTone(ctx, spec, volume, pitch, pack) {
   osc.stop(now + d + 0.012);
 }
 function createTono(config = {}) {
-  const storageKey = config.storageKey === undefined ? "tono:muted" : config.storageKey;
-  const respectReducedMotion = config.respectReducedMotion !== false;
-  const ignoreTouchHover = config.ignoreTouchHover !== false;
+  const storageKey = config.storageKey ?? "tono:muted";
+  const respectReducedMotion = config.respectReducedMotion ?? true;
+  const ignoreTouchHover = config.ignoreTouchHover ?? true;
   const baseVolume = config.volume ?? 1;
   const hoverThrottleMs = config.hoverThrottleMs ?? 65;
   const packKey = config.pack?.trim().toLowerCase();
@@ -158,7 +156,7 @@ function createTono(config = {}) {
     }
   }
   function ensureCtx() {
-    const g = globalThis;
+    const g = G;
     const Ctor = g.AudioContext || g.webkitAudioContext;
     if (!Ctor)
       return null;
@@ -201,7 +199,7 @@ function createTono(config = {}) {
     muted = !!next;
     if (storageKey) {
       try {
-        globalThis.localStorage?.setItem(storageKey, String(muted));
+        G.localStorage?.setItem(storageKey, String(muted));
       } catch {}
     }
     syncToggleUI();

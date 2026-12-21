@@ -29,13 +29,24 @@ Tono synthesizes subtle, physical UI micro-sounds directly in the browser using 
 Add one `<script>` tag and annotate any element with `tono="..."` or `data-tono="..."`:
 
 ```html
-<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.0/dist/tono.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js"></script>
+```
+
+Or pin with Subresource Integrity (`sha384`, generated in [`dist/sri.json`](./dist/sri.json)):
+
+```html
+<script
+  defer
+  src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js"
+  integrity="sha384-CowErpUbiSTyYG8FV0F6n6mJUgrQlus1IRNzKI9BFzH9G5ndCG0WdgAkSv2iI80N"
+  crossorigin="anonymous"
+></script>
 ```
 
 Choose a curated sound pack (`editorial`, `mechanical`, or `minimal`) directly on the script tag:
 
 ```html
-<script defer data-tono-pack="mechanical" src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.0/dist/tono.min.js"></script>
+<script defer data-tono-pack="mechanical" src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js"></script>
 ```
 
 ### HTML Attribute Ergonomics
@@ -265,7 +276,7 @@ Step-by-step production guides covering CDN `<script defer>` placement, `data-to
 
 ```bash
 npm run typecheck    # Runs strict tsgo --noEmit across src/
-npm run build        # Builds dist/tono.min.js (<= 2.5 KB gz gate), ESM subpaths & dist/*.d.ts
+npm run build        # Builds dist/tono.min.js (<= 2.5 KB gz gate), ESM subpaths, dist/*.d.ts & SRI telemetry (dist/sri.json)
 npm run test:unit    # Runs parser, preset, mute, subscribe, React, Vue, Svelte & .d.ts parity unit tests
 npm run test:browser # Runs headless Chromium E2E tests (CDN + live React 19, Vue & Svelte adapters)
 npm test             # Runs typecheck + build + unit + browser tests

@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as coreMod from "../dist/index.mjs";
@@ -1087,5 +1089,64 @@ describe("@roier/tono/vue & @roier/tono/svelte & declaration parity", () => {
       globalThis.AudioContext = prevAudio;
       globalThis.matchMedia = prevMatch;
     }
+  });
+});
+
+describe("build telemetry & SRI manifest", () => {
+  it("generates accurate raw, gzip, brotli, and sha384 SRI hashes in dist/sri.json and README.md", async () => {
+    const [pkgRaw, sriRaw, readmeRaw] = await Promise.all([
+      fs.readFile(path.join(rootDir, "package.json"), "utf8"),
+      fs.readFile(path.join(rootDir, "dist/sri.json"), "utf8"),
+      fs.readFile(path.join(rootDir, "README.md"), "utf8"),
+    ]);
+
+    const pkg = JSON.parse(pkgRaw);
+    const sri = JSON.parse(sriRaw);
+
+    assert.equal(sri.name, pkg.name);
+    assert.equal(sri.version, pkg.version);
+    assert.equal(
+      sri.cdnUrl,
+      `https://cdn.jsdelivr.net/gh/roier/tono@${pkg.version}/dist/tono.min.js`,
+    );
+
+    const expectedFiles = [
+      "dist/tono.min.js",
+      "dist/index.mjs",
+      "dist/react.mjs",
+      "dist/element.mjs",
+      "dist/vue.mjs",
+      "dist/svelte.mjs",
+    ];
+    assert.deepEqual(Object.keys(sri.files), expectedFiles);
+
+    for (const relPath of expectedFiles) {
+      const buf = await fs.readFile(path.join(rootDir, relPath));
+      const entry = sri.files[relPath];
+      const expectedGz = gzipSync(buf, { level: 9 }).byteLength;
+      const expectedBr = brotliCompressSync(buf, {
+        params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11 },
+      }).byteLength;
+      const expectedHash = `sha384-${createHash("sha384").update(buf).digest("base64")}`;
+
+      assert.equal(entry.raw, buf.byteLength, `raw mismatch for ${relPath}`);
+      assert.equal(entry.gzip, expectedGz, `gzip mismatch for ${relPath}`);
+      assert.equal(entry.brotli, expectedBr, `brotli mismatch for ${relPath}`);
+      assert.equal(
+        entry.integrity,
+        expectedHash,
+        `SRI hash mismatch for ${relPath}`,
+      );
+    }
+
+    const cdnEntry = sri.files["dist/tono.min.js"];
+    assert.ok(
+      cdnEntry.gzip <= 2560,
+      `dist/tono.min.js exceeded 2560 B gzip budget (${cdnEntry.gzip} B)`,
+    );
+    assert.ok(
+      readmeRaw.includes(`integrity="${cdnEntry.integrity}"`),
+      "README.md CDN SRI integrity hash must match dist/sri.json",
+    );
   });
 });

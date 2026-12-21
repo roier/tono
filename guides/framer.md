@@ -18,7 +18,7 @@ Open **Site Settings -> General -> Custom Code -> End of `<head>` tag** and past
 <script
   defer
   data-tono-pack="editorial"
-  src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.0/dist/tono.min.js"
+  src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js"
 ></script>
 ```
 

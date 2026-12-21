@@ -15,7 +15,7 @@ Add subtle, zero-asset tactile UI micro-sounds to any **Webflow** site with a si
 <!-- Tono tactile Web Audio UI kit (~2.50 KB gz, 0 KB external audio) -->
 <script
   defer
-  src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.0/dist/tono.min.js"
+  src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js"
 ></script>
 ```
 
@@ -25,7 +25,7 @@ Add subtle, zero-asset tactile UI micro-sounds to any **Webflow** site with a si
 <script
   defer
   data-tono-pack="mechanical"
-  src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.0/dist/tono.min.js"
+  src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js"
 ></script>
 ```
 

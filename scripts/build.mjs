@@ -1,9 +1,10 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { gzipSync } from "node:zlib";
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from "node:zlib";
 
 const execFileAsync = promisify(execFile);
 
@@ -142,44 +143,89 @@ await Promise.all([
 // Remove CDN entry declaration (IIFE side-effect bundle has no module exports)
 await fs.rm(path.join(distDir, "cdn.d.ts"), { force: true });
 
-const [iifeBuf, esmBuf, reactBuf, elementBuf, vueBuf, svelteBuf] =
-  await Promise.all([
-    fs.readFile(path.join(distDir, "tono.min.js")),
-    fs.readFile(path.join(distDir, "index.mjs")),
-    fs.readFile(reactMjsPath),
-    fs.readFile(elementMjsPath),
-    fs.readFile(vueMjsPath),
-    fs.readFile(svelteMjsPath),
-  ]);
+const artifacts = [
+  "dist/tono.min.js",
+  "dist/index.mjs",
+  "dist/react.mjs",
+  "dist/element.mjs",
+  "dist/vue.mjs",
+  "dist/svelte.mjs",
+];
 
-const iifeGz = gzipSync(iifeBuf, { level: 9 });
-const esmGz = gzipSync(esmBuf, { level: 9 });
-const reactGz = gzipSync(reactBuf, { level: 9 });
-const elementGz = gzipSync(elementBuf, { level: 9 });
-const vueGz = gzipSync(vueBuf, { level: 9 });
-const svelteGz = gzipSync(svelteBuf, { level: 9 });
-
-console.log(
-  `[tono] dist/tono.min.js : ${iifeBuf.byteLength} B raw / ${iifeGz.byteLength} B gzip (${(iifeGz.byteLength / 1024).toFixed(2)} KB gz)`,
-);
-console.log(
-  `[tono] dist/index.mjs   : ${esmBuf.byteLength} B raw / ${esmGz.byteLength} B gzip (${(esmGz.byteLength / 1024).toFixed(2)} KB gz)`,
-);
-console.log(
-  `[tono] dist/react.mjs   : ${reactBuf.byteLength} B raw / ${reactGz.byteLength} B gzip (${(reactGz.byteLength / 1024).toFixed(2)} KB gz)`,
-);
-console.log(
-  `[tono] dist/element.mjs : ${elementBuf.byteLength} B raw / ${elementGz.byteLength} B gzip (${(elementGz.byteLength / 1024).toFixed(2)} KB gz)`,
-);
-console.log(
-  `[tono] dist/vue.mjs     : ${vueBuf.byteLength} B raw / ${vueGz.byteLength} B gzip (${(vueGz.byteLength / 1024).toFixed(2)} KB gz)`,
-);
-console.log(
-  `[tono] dist/svelte.mjs  : ${svelteBuf.byteLength} B raw / ${svelteGz.byteLength} B gzip (${(svelteGz.byteLength / 1024).toFixed(2)} KB gz)`,
+const pkg = JSON.parse(
+  await fs.readFile(path.join(rootDir, "package.json"), "utf8"),
 );
 
-if (iifeGz.byteLength > 2560) {
+const buffers = await Promise.all(
+  artifacts.map((relPath) => fs.readFile(path.join(rootDir, relPath))),
+);
+
+const telemetry = {};
+const rows = [];
+
+for (let i = 0; i < artifacts.length; i++) {
+  const relPath = artifacts[i];
+  const buf = buffers[i];
+  const raw = buf.byteLength;
+  const gzip = gzipSync(buf, { level: 9 }).byteLength;
+  const brotli = brotliCompressSync(buf, {
+    params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 11 },
+  }).byteLength;
+  const integrity = `sha384-${createHash("sha384").update(buf).digest("base64")}`;
+
+  telemetry[relPath] = { raw, gzip, brotli, integrity };
+  rows.push({
+    file: relPath,
+    raw: `${raw} B`,
+    gzip: `${gzip} B (${(gzip / 1024).toFixed(2)} KB)`,
+    brotli: `${brotli} B (${(brotli / 1024).toFixed(2)} KB)`,
+    integrity,
+  });
+}
+
+const colWidths = {
+  file: Math.max(4, ...rows.map((r) => r.file.length)),
+  raw: Math.max(3, ...rows.map((r) => r.raw.length)),
+  gzip: Math.max(9, ...rows.map((r) => r.gzip.length)),
+  brotli: Math.max(11, ...rows.map((r) => r.brotli.length)),
+};
+
+const pad = (val, width) => val.padEnd(width);
+console.log(`\n[tono] Build size telemetry & SRI hashes (v${pkg.version})`);
+console.log(
+  `${pad("File", colWidths.file)}  ${pad("Raw", colWidths.raw)}  ${pad("Gzip", colWidths.gzip)}  ${pad("Brotli", colWidths.brotli)}  SRI (sha384)`,
+);
+for (const r of rows) {
+  console.log(
+    `${pad(r.file, colWidths.file)}  ${pad(r.raw, colWidths.raw)}  ${pad(r.gzip, colWidths.gzip)}  ${pad(r.brotli, colWidths.brotli)}  ${r.integrity}`,
+  );
+}
+
+const cdnPath = "dist/tono.min.js";
+const cdnUrl = `https://cdn.jsdelivr.net/gh/roier/tono@${pkg.version}/dist/tono.min.js`;
+const cdnEntry = telemetry[cdnPath];
+
+console.log(
+  `\n[tono] CDN embed with SRI:\n<script defer src="${cdnUrl}" integrity="${cdnEntry.integrity}" crossorigin="anonymous"></script>\n`,
+);
+
+await fs.writeFile(
+  path.join(distDir, "sri.json"),
+  `${JSON.stringify(
+    {
+      name: pkg.name,
+      version: pkg.version,
+      cdnUrl,
+      files: telemetry,
+    },
+    null,
+    2,
+  )}\n`,
+  "utf8",
+);
+
+if (cdnEntry.gzip > 2560) {
   throw new Error(
-    `dist/tono.min.js exceeded 2.5 KB gzipped budget (${iifeGz.byteLength} B)`,
+    `dist/tono.min.js exceeded 2.5 KB gzipped budget (${cdnEntry.gzip} B)`,
   );
 }

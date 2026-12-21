@@ -1,0 +1,43 @@
+{
+  "name": "@roier/tono",
+  "version": "1.4.1",
+  "cdnUrl": "https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js",
+  "files": {
+    "dist/tono.min.js": {
+      "raw": 5367,
+      "gzip": 2555,
+      "brotli": 2310,
+      "integrity": "sha384-CowErpUbiSTyYG8FV0F6n6mJUgrQlus1IRNzKI9BFzH9G5ndCG0WdgAkSv2iI80N"
+    },
+    "dist/index.mjs": {
+      "raw": 10538,
+      "gzip": 3446,
+      "brotli": 3059,
+      "integrity": "sha384-CU4HlMQn9dk/WDP/1X5bw1aZLfFatR6P7Id+7x5plV/5wpoqcpiDyZ5Mc0WlrofP"
+    },
+    "dist/react.mjs": {
+      "raw": 1336,
+      "gzip": 486,
+      "brotli": 416,
+      "integrity": "sha384-dN+PSEE+1kLIL2TyB6ex9wzj0Pzf7fXlyi0tfSAw2bKaHTucQer0ZQW+VNy+45uz"
+    },
+    "dist/element.mjs": {
+      "raw": 4260,
+      "gzip": 1318,
+      "brotli": 1122,
+      "integrity": "sha384-T8ZhNKrEPlj3AxjAlJ8ZnimZNBpxgUc+sE41sSxm5QQc238Q8pWyArcPP4aj4KKB"
+    },
+    "dist/vue.mjs": {
+      "raw": 1346,
+      "gzip": 476,
+      "brotli": 415,
+      "integrity": "sha384-PnioL0ZnQEKcizePkklWYwqOsXJ8NktC1Q5PAVEE5iKtZhohRNJXDZWhni0U9Naq"
+    },
+    "dist/svelte.mjs": {
+      "raw": 1043,
+      "gzip": 383,
+      "brotli": 341,
+      "integrity": "sha384-Ydv7I3Z6Gdoj8oxccF9o1kzq9yzSsPrtPmzX+ryKZdmv6S6jItrCu+TjFeVJo37o"
+    }
+  }
+}

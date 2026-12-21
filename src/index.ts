@@ -166,13 +166,15 @@ export function parseTonoModifiers(
   return mods;
 }
 
+const G = globalThis;
+
 function getDoc(): Document | null {
   return typeof document !== "undefined" ? document : null;
 }
 
 function matchQuery(query: string): boolean {
   try {
-    return globalThis.matchMedia?.(query).matches ?? false;
+    return G.matchMedia?.(query).matches ?? false;
   } catch {
     return false;
   }
@@ -181,13 +183,16 @@ function matchQuery(query: string): boolean {
 function readStorage(key: string | false): boolean | null {
   if (!key) return null;
   try {
-    const val = globalThis.localStorage?.getItem(key);
-    if (val === "true" || val === "1") return true;
-    if (val === "false" || val === "0") return false;
+    const val = G.localStorage?.getItem(key);
+    return val === "true" || val === "1"
+      ? true
+      : val === "false" || val === "0"
+        ? false
+        : null;
   } catch {
     // Ignore storage access errors in restricted frames
+    return null;
   }
-  return null;
 }
 
 function callCtx(ctx: AudioContext, method: "resume" | "suspend"): void {
@@ -199,8 +204,7 @@ function callCtx(ctx: AudioContext, method: "resume" | "suspend"): void {
 }
 
 function closestEl(target: EventTarget | null, selector: string): Element | null {
-  const el = target as Element | null;
-  return el && typeof el.closest === "function" ? el.closest(selector) : null;
+  return (target as Element | null)?.closest?.(selector) ?? null;
 }
 
 function closestAttr(target: EventTarget | null): Element | null {
@@ -246,10 +250,9 @@ function scheduleTone(
 }
 
 export function createTono(config: TonoConfig = {}): TonoInstance {
-  const storageKey =
-    config.storageKey === undefined ? "tono:muted" : config.storageKey;
-  const respectReducedMotion = config.respectReducedMotion !== false;
-  const ignoreTouchHover = config.ignoreTouchHover !== false;
+  const storageKey = config.storageKey ?? "tono:muted";
+  const respectReducedMotion = config.respectReducedMotion ?? true;
+  const ignoreTouchHover = config.ignoreTouchHover ?? true;
   const baseVolume = config.volume ?? 1;
   const hoverThrottleMs = config.hoverThrottleMs ?? 65;
   const packKey = config.pack?.trim().toLowerCase() as TonoPack | undefined;
@@ -273,7 +276,7 @@ export function createTono(config: TonoConfig = {}): TonoInstance {
   }
 
   function ensureCtx(): AudioContext | null {
-    const g = globalThis as unknown as {
+    const g = G as unknown as {
       AudioContext?: typeof AudioContext;
       webkitAudioContext?: typeof AudioContext;
     };
@@ -328,7 +331,7 @@ export function createTono(config: TonoConfig = {}): TonoInstance {
     muted = !!next;
     if (storageKey) {
       try {
-        globalThis.localStorage?.setItem(storageKey, String(muted));
+        G.localStorage?.setItem(storageKey, String(muted));
       } catch {
         // Ignore storage access errors
       }

@@ -17,7 +17,7 @@ In `layout/theme.liquid`, just before `</head>`:
   <script
     defer
     data-tono-pack="{{ settings.tono_pack | default: 'editorial' }}"
-    src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.0/dist/tono.min.js"
+    src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js"
   ></script>
 {%- endif -%}
 ```

@@ -6,12 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-21
+
 ### Added
+- **Build size telemetry & `sha384` SRI hash generator (`scripts/build.mjs`, `dist/sri.json`)**:
+  - Updated `scripts/build.mjs` to compute and print an aligned raw / gzip (level 9) / brotli (quality 11) byte telemetry table and `sha384` Subresource Integrity hashes across all built artifacts (`dist/tono.min.js`, `dist/index.mjs`, `dist/react.mjs`, `dist/element.mjs`, `dist/vue.mjs`, `dist/svelte.mjs`), plus a ready-to-paste CDN `<script>` tag with `integrity` and `crossorigin="anonymous"`.
+  - Emits [`dist/sri.json`](./dist/sri.json) (also exported as `@roier/tono/sri.json`) and adds automated unit tests verifying exact `raw`, `gzip`, `brotli`, `sha384` digests, the `<= 2.5 KB` (`2560 B`) gzipped budget, and parity with [`README.md`](./README.md).
 - **No-code & platform integration guides (`guides/`)**:
   - Added [`guides/webflow.md`](./guides/webflow.md) covering Site Settings Head Code, Webflow Designer Custom Attributes (`data-tono`, `data-tono-volume`, `data-tono-pitch`, `data-tono-toggle`), CMS Collection Lists, Webflow Form `confirm` / `error` state observer, and strict CSP headers.
   - Added [`guides/framer.md`](./guides/framer.md) covering CDN Site Settings + `TonoOverrides.tsx` Code Overrides, typed `@roier/tono/react` Code Components (`useTono`, `useTonoMuted`), SPA route transitions, and strict CSP headers.
   - Added [`guides/shopify-liquid.md`](./guides/shopify-liquid.md) covering `layout/theme.liquid` (CDN and self-hosted `asset_url`), `config/settings_schema.json` sound pack selector, `snippets/tono-sound-toggle.liquid`, cart/variant/search annotations, and strict CSP / Core Web Vitals notes.
   - Linked all three guides from [`README.md`](./README.md) and included `guides` and `CHANGELOG.md` in `package.json` `files`.
+
+### Changed
+- **Core CDN bundle size trim**: Streamlined `globalThis` access, `closestEl()` optional chaining, `readStorage()` branching, and config defaults in `src/index.ts`, trimming `dist/tono.min.js` from `5450 B` raw / `2559 B` gzip down to `5367 B` raw / `2555 B` gzip (`2310 B` brotli).
 
 ## [1.4.0] - 2026-12-13
 

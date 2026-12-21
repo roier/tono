@@ -28,5 +28,5 @@ Planned milestones and incremental improvements for **[@roier/tono](https://gith
 
 ## Distribution & Releases
 
-- [ ] **Build size telemetry & SRI hash generator** — Update `scripts/build.mjs` to print raw/gzip/brotli byte tables for `dist/tono.min.js`, `dist/index.mjs`, and `dist/react.mjs` and generate `sha384` Subresource Integrity hashes for CDN embeds.
+- [x] **Build size telemetry & SRI hash generator** — Update `scripts/build.mjs` to print raw/gzip/brotli byte tables for `dist/tono.min.js`, `dist/index.mjs`, and `dist/react.mjs` and generate `sha384` Subresource Integrity hashes for CDN embeds. *(Shipped in `v1.4.1`)*
 - [x] **`CHANGELOG.md` & `v1.1.0` jsDelivr release** — Maintain Keep a Changelog `CHANGELOG.md`, bump `package.json` to `1.1.0`, update README CDN links, and tag & publish GitHub Release `v1.1.0`. *(Shipped in `v1.1.0`)*
