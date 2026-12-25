@@ -214,6 +214,16 @@ Step-by-step production guides covering CDN `<script defer>` placement, `data-to
 - **[Framer Integration Guide](./guides/framer.md)** — Site Settings CDN + `TonoOverrides.tsx` Code Overrides, typed `@roier/tono/react` Code Components (`useTono`, `useTonoMuted`), SPA route transitions, and strict CSP.
 - **[Shopify Liquid Integration Guide](./guides/shopify-liquid.md)** — `layout/theme.liquid`, Theme Editor sound-pack settings (`config/settings_schema.json`), `snippets/tono-sound-toggle.liquid`, Dawn/Horizon cart & variant cues, and strict CSP / CWV notes.
 
+### Interactive HTML Recipes (`examples/`)
+
+Standalone, copy-paste HTML/CSS/JS recipes (also verified in headless Chromium via `npm run test:browser`):
+
+- **[All Interactive Recipes](./examples/README.md)** — Shared SRI CDN snippet, restraint guidelines, and pattern matrix.
+- **[Tactile Navigation Bar](./examples/navbar.md)** — Sticky header with `hover:hover-tick focus:switch`, dynamic `zoom-in`/`zoom-out` menu disclosure, `stage-drop` CTA, and `[data-tono-toggle]`.
+- **[Segmented Switch & Tablist](./examples/segmented-switch.md)** — WAI-ARIA `tablist` with roving `tabindex`, `ArrowLeft`/`ArrowRight` keyboard switching, and pitch-stepped `switch` (`data-tono-pitch`).
+- **[Form Validation Feedback](./examples/form-validation.md)** — Constraint validation (`confirm` / `error`), `aria-live="polite"` status banner, and silent typing.
+- **[Accessible Modal Triggers](./examples/accessible-modal.md)** — Native `<dialog>` (`showModal()`), `zoom-in` / `zoom-out` on open, close, backdrop, and `Escape`, and `confirm` action.
+
 ---
 
 ## Presets

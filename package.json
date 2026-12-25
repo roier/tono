@@ -55,6 +55,7 @@
   "files": [
     "dist",
     "assets",
+    "examples",
     "guides",
     "CHANGELOG.md",
     "README.md",

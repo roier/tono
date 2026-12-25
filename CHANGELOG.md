@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Interactive HTML recipes (`examples/`)**:
+  - Added [`examples/README.md`](./examples/README.md), [`examples/navbar.md`](./examples/navbar.md), [`examples/segmented-switch.md`](./examples/segmented-switch.md), [`examples/form-validation.md`](./examples/form-validation.md), and [`examples/accessible-modal.md`](./examples/accessible-modal.md) with standalone HTML/CSS/JS recipes for tactile navigation bars, WAI-ARIA segmented switches with `data-tono-pitch` progression, accessible `confirm` / `error` form validation, and native `<dialog>` modal triggers.
+  - Linked all recipes from [`README.md`](./README.md), added `"examples"` to `package.json` `files`, and added automated unit + headless Chromium verification in [`test/unit.test.mjs`](./test/unit.test.mjs) and [`test/browser.test.mjs`](./test/browser.test.mjs).
+
 ## [1.4.1] - 2026-12-21
 
 ### Added

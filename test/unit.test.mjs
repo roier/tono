@@ -1149,4 +1149,58 @@ describe("build telemetry & SRI manifest", () => {
       "README.md CDN SRI integrity hash must match dist/sri.json",
     );
   });
+
+  it("ships valid interactive HTML recipes in examples/*.md with pinned SRI and valid attributes", async () => {
+    const sri = JSON.parse(
+      await fs.readFile(path.join(rootDir, "dist/sri.json"), "utf8"),
+    );
+    const expectedIntegrity = sri.files["dist/tono.min.js"].integrity;
+    const recipeFiles = [
+      "examples/README.md",
+      "examples/navbar.md",
+      "examples/segmented-switch.md",
+      "examples/form-validation.md",
+      "examples/accessible-modal.md",
+    ];
+
+    for (const relPath of recipeFiles) {
+      const md = await fs.readFile(path.join(rootDir, relPath), "utf8");
+      assert.ok(
+        md.includes(sri.cdnUrl),
+        `${relPath} must reference ${sri.cdnUrl}`,
+      );
+      assert.ok(
+        md.includes(`integrity="${expectedIntegrity}"`),
+        `${relPath} SRI integrity must match dist/sri.json`,
+      );
+      assert.ok(
+        md.includes("https://lab.roier.systems/tono"),
+        `${relPath} must link to live playground`,
+      );
+
+      for (const match of md.matchAll(/(?:data-)?tono="([^"]+)"/g)) {
+        const parsed = parseTonoAttr(match[1]);
+        assert.ok(
+          Object.keys(parsed).length > 0,
+          `${relPath} contains invalid tono attribute "${match[1]}"`,
+        );
+      }
+      for (const match of md.matchAll(/(?:data-)?tono-volume="([^"]+)"/g)) {
+        const mods = parseTonoModifiers(match[1], null);
+        assert.notEqual(
+          mods.volume,
+          undefined,
+          `${relPath} contains out-of-bounds volume "${match[1]}"`,
+        );
+      }
+      for (const match of md.matchAll(/(?:data-)?tono-pitch="([^"]+)"/g)) {
+        const mods = parseTonoModifiers(null, match[1]);
+        assert.notEqual(
+          mods.pitch,
+          undefined,
+          `${relPath} contains out-of-bounds pitch "${match[1]}"`,
+        );
+      }
+    }
+  });
 });
