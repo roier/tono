@@ -1,6 +1,16 @@
 export type TonoPreset = "hover-tick" | "stage-drop" | "switch" | "zoom-in" | "zoom-out" | "confirm" | "error" | "tap";
 export type TonoPack = "editorial" | "mechanical" | "minimal";
 export type TonoEvent = "hover" | "click" | "focus";
+export interface TonoFilterOptions {
+    /** Biquad filter type (default "lowpass") */
+    type?: BiquadFilterType;
+    /** Filter cutoff or center frequency in Hz (clamped to [20, 20000]) */
+    frequency?: number;
+    /** Filter resonance / Q factor (clamped to [0.0001, 1000]) */
+    Q?: number;
+    /** Filter gain in dB for peaking/shelf filters */
+    gain?: number;
+}
 export interface TonoToneSpec {
     /** Start frequency (Hz) */
     f0: number;
@@ -14,12 +24,26 @@ export interface TonoToneSpec {
     t?: OscillatorType;
     /** Delay offset (seconds) */
     w?: number;
+    /** Attack ramp duration (seconds) */
+    attack?: number;
+    /** Decay ramp duration (seconds) */
+    decay?: number;
+    /** Optional BiquadFilterNode shaping */
+    filter?: TonoFilterOptions;
 }
 export interface TonoPlayOptions {
     /** Gain multiplier (default 1) */
     volume?: number;
-    /** Frequency multiplier (default 1) */
+    /** Start/overall frequency multiplier (default 1) */
     pitch?: number;
+    /** End frequency multiplier for programmatic pitch sweep (default `pitch`) */
+    pitchEnd?: number;
+    /** Volume envelope attack duration in seconds */
+    attack?: number;
+    /** Volume envelope decay duration in seconds */
+    decay?: number;
+    /** Optional BiquadFilterNode shaping applied before destination */
+    filter?: TonoFilterOptions;
     /** Play even if muted or prefers-reduced-motion is enabled */
     force?: boolean;
 }

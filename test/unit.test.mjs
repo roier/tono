@@ -42,6 +42,7 @@ function createMockAudioContext(initialState = "running") {
   const events = [];
   const oscillators = [];
   const gains = [];
+  const filters = [];
   const contexts = [];
   class MockOscillator {
     constructor() {
@@ -55,7 +56,9 @@ function createMockAudioContext(initialState = "running") {
       };
       oscillators.push(this);
     }
-    connect() {}
+    connect(dest) {
+      events.push({ kind: "osc-connect", dest });
+    }
     disconnect() {
       this.disconnected = true;
       events.push({ kind: "osc-disconnect" });
@@ -71,24 +74,52 @@ function createMockAudioContext(initialState = "running") {
     constructor() {
       this.disconnected = false;
       this.gain = {
-        setValueAtTime: () => {},
+        setValueAtTime: (val, t) => events.push({ kind: "gain-set", val, t }),
         linearRampToValueAtTime: (val, t) =>
           events.push({ kind: "gain-peak", val, t }),
-        exponentialRampToValueAtTime: () => {},
+        exponentialRampToValueAtTime: (val, t) =>
+          events.push({ kind: "gain-end", val, t }),
       };
       gains.push(this);
     }
-    connect() {}
+    connect(dest) {
+      events.push({ kind: "gain-connect", dest });
+    }
     disconnect() {
       this.disconnected = true;
       events.push({ kind: "gain-disconnect" });
+    }
+  }
+  class MockBiquadFilter {
+    constructor() {
+      this.type = "lowpass";
+      this.disconnected = false;
+      this.frequency = {
+        setValueAtTime: (val, t) =>
+          events.push({ kind: "filter-freq", val, t }),
+      };
+      this.Q = {
+        setValueAtTime: (val, t) => events.push({ kind: "filter-q", val, t }),
+      };
+      this.gain = {
+        setValueAtTime: (val, t) =>
+          events.push({ kind: "filter-gain", val, t }),
+      };
+      filters.push(this);
+    }
+    connect(dest) {
+      events.push({ kind: "filter-connect", dest });
+    }
+    disconnect() {
+      this.disconnected = true;
+      events.push({ kind: "filter-disconnect" });
     }
   }
   class MockAudioContext {
     constructor() {
       this.state = initialState;
       this.currentTime = 1.0;
-      this.destination = {};
+      this.destination = { kind: "destination" };
       contexts.push(this);
       events.push({ kind: "ctx-created" });
     }
@@ -97,6 +128,9 @@ function createMockAudioContext(initialState = "running") {
     }
     createGain() {
       return new MockGain();
+    }
+    createBiquadFilter() {
+      return new MockBiquadFilter();
     }
     resume() {
       events.push({ kind: "ctx-resume", from: this.state });
@@ -109,7 +143,7 @@ function createMockAudioContext(initialState = "running") {
       return Promise.resolve();
     }
   }
-  return { MockAudioContext, events, oscillators, gains, contexts };
+  return { MockAudioContext, events, oscillators, gains, filters, contexts };
 }
 
 describe("parseTonoAttr", () => {
@@ -721,6 +755,119 @@ describe("TONO_PRESETS & createTono", () => {
       globalThis.matchMedia = prevMatch;
     }
   });
+
+  it("supports programmatic attack/decay envelopes, pitchEnd sweeps, and biquad filters", () => {
+    const prevAudio = globalThis.AudioContext;
+    const prevMatch = globalThis.matchMedia;
+    const mock = createMockAudioContext();
+    globalThis.AudioContext = mock.MockAudioContext;
+    globalThis.matchMedia = () => ({ matches: false });
+
+    try {
+      const tono = createTono({ storageKey: false });
+
+      // 1. Default play without filter creates 0 BiquadFilterNodes
+      assert.equal(tono.play("switch"), true);
+      assert.equal(mock.filters.length, 0);
+
+      // 2. Programmatic attack, decay, pitchEnd, and biquad filter on built-in preset
+      assert.equal(
+        tono.play("confirm", {
+          pitch: 1.0,
+          pitchEnd: 1.5,
+          attack: 0.04,
+          decay: 0.2,
+          filter: { type: "bandpass", frequency: 1400, Q: 3.5, gain: 4 },
+        }),
+        true,
+      );
+
+      // confirm has 3 tones -> 3 BiquadFilterNodes wired gain -> biquad -> destination
+      assert.equal(mock.filters.length, 3);
+      assert.equal(mock.filters[0].type, "bandpass");
+      assert.equal(
+        mock.events.filter((e) => e.kind === "filter-freq").at(-1).val,
+        1400,
+      );
+      assert.equal(
+        mock.events.filter((e) => e.kind === "filter-q").at(-1).val,
+        3.5,
+      );
+      assert.equal(
+        mock.events.filter((e) => e.kind === "filter-gain").at(-1).val,
+        4,
+      );
+
+      // First note of confirm (w=0): attack=0.04, decay=0.2 => peak at 1.04, end at 1.24, stop at 1.252
+      const gainPeaks = mock.events.filter((e) => e.kind === "gain-peak");
+      const gainEnds = mock.events.filter((e) => e.kind === "gain-end");
+      const stops = mock.events.filter((e) => e.kind === "stop");
+      assert.ok(Math.abs(gainPeaks[1].t - 1.04) < 1e-6);
+      assert.ok(Math.abs(gainEnds[1].t - 1.24) < 1e-6);
+      assert.ok(Math.abs(stops[1].t - 1.252) < 1e-6);
+
+      // Flat-pitch confirm note (523.25 -> 523.25) now sweeps to 523.25 * 1.5
+      const freqRamps = mock.events.filter((e) => e.kind === "freq-ramp");
+      assert.ok(Math.abs(freqRamps[1].val - 523.25 * 1.5) < 1e-4);
+
+      // osc.onended disconnects osc, gain, and biquad filter cleanly
+      const lastOsc = mock.oscillators.at(-1);
+      const lastGain = mock.gains.at(-1);
+      const lastFilter = mock.filters.at(-1);
+      lastOsc.onended();
+      assert.equal(lastOsc.disconnected, true);
+      assert.equal(lastGain.disconnected, true);
+      assert.equal(lastFilter.disconnected, true);
+
+      // 3. Custom preset with per-tone envelope + filter, plus clamping and partial override
+      tono.registerPreset("warm-pad", [
+        {
+          f0: 330,
+          f1: 220,
+          d: 0.1,
+          g: 0.04,
+          attack: 0.03,
+          decay: 0.12,
+          filter: { type: "lowpass", frequency: 900, Q: 2.2 },
+        },
+      ]);
+      assert.equal(
+        tono.play("warm-pad", {
+          filter: { frequency: 99999, Q: 0 },
+        }),
+        true,
+      );
+      assert.equal(mock.filters.at(-1).type, "lowpass");
+      assert.equal(
+        mock.events.filter((e) => e.kind === "filter-freq").at(-1).val,
+        20000,
+      );
+      assert.equal(
+        mock.events.filter((e) => e.kind === "filter-q").at(-1).val,
+        0.0001,
+      );
+
+      // 4. Invalid negative/NaN/Infinity envelope and pitchEnd options fall back safely
+      assert.equal(
+        tono.play("switch", {
+          attack: -1,
+          decay: Number.NaN,
+          pitch: 1.2,
+          pitchEnd: 0,
+        }),
+        true,
+      );
+      assert.ok(
+        Math.abs(
+          mock.events.filter((e) => e.kind === "freq-ramp").at(-1).val -
+            740 * 1.2,
+        ) < 1e-4,
+      );
+    } finally {
+      globalThis.AudioContext = prevAudio;
+      globalThis.matchMedia = prevMatch;
+    }
+  });
 });
 
 describe("@roier/tono/react & declaration parity", () => {
@@ -744,6 +891,8 @@ describe("@roier/tono/react & declaration parity", () => {
         `dist/index.d.ts missing declaration for ${exportName}`,
       );
     }
+    assert.match(indexDts, /export interface TonoFilterOptions\b/);
+    assert.doesNotMatch(indexDts, /\.\/engine/);
 
     for (const exportName of Object.keys(reactMod)) {
       assert.match(
@@ -1007,12 +1156,32 @@ describe("@roier/tono/vue & @roier/tono/svelte & declaration parity", () => {
       node.dispatch("click");
       assert.equal(mock.events.filter((e) => e.kind === "start").length, 2);
 
-      // Update to object options with force: true while muted
+      // Update to object options with force: true while muted, plus envelope & filter forwarding
       instance.setMuted(true);
-      action.update({ click: "switch", volume: 0.6, force: true, instance });
+      action.update({
+        click: "switch",
+        volume: 0.6,
+        pitchEnd: 1.5,
+        attack: 0.02,
+        decay: 0.14,
+        filter: { type: "highpass", frequency: 450, Q: 1.2 },
+        force: true,
+        instance,
+      });
       assert.deepEqual([...node.listeners.keys()], ["click"]);
       node.dispatch("click");
       assert.equal(mock.events.filter((e) => e.kind === "start").length, 3);
+      assert.equal(mock.filters.at(-1).type, "highpass");
+      assert.equal(
+        mock.events.filter((e) => e.kind === "filter-freq").at(-1).val,
+        450,
+      );
+      assert.ok(
+        Math.abs(
+          mock.events.filter((e) => e.kind === "freq-ramp").at(-1).val -
+            740 * 1.5,
+        ) < 1e-4,
+      );
       action.destroy();
       assert.deepEqual([...node.listeners.keys()], []);
 

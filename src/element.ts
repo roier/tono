@@ -1,6 +1,7 @@
 import { play as defaultPlay, parseTonoModifiers } from "./index.js";
 import type {
   TonoEvent,
+  TonoFilterOptions,
   TonoInstance,
   TonoPlayOptions,
   TonoPreset,
@@ -21,8 +22,16 @@ export interface TonoElementOptions {
   focus?: TonoPresetName;
   /** Gain multiplier (default 1) */
   volume?: number;
-  /** Frequency multiplier (default 1) */
+  /** Start/overall frequency multiplier (default 1) */
   pitch?: number;
+  /** End frequency multiplier for programmatic pitch sweep (default `pitch`) */
+  pitchEnd?: number;
+  /** Volume envelope attack duration in seconds */
+  attack?: number;
+  /** Volume envelope decay duration in seconds */
+  decay?: number;
+  /** Optional BiquadFilterNode shaping applied before destination */
+  filter?: TonoFilterOptions;
   /** Play even if muted or prefers-reduced-motion is enabled */
   force?: boolean;
   /** Optional isolated TonoInstance created via createTono() */
@@ -93,6 +102,22 @@ function buildPlayOptions(
   }
   if (opts.pitch !== undefined) {
     playOpts.pitch = opts.pitch;
+    hasOpts = true;
+  }
+  if (opts.pitchEnd !== undefined) {
+    playOpts.pitchEnd = opts.pitchEnd;
+    hasOpts = true;
+  }
+  if (opts.attack !== undefined) {
+    playOpts.attack = opts.attack;
+    hasOpts = true;
+  }
+  if (opts.decay !== undefined) {
+    playOpts.decay = opts.decay;
+    hasOpts = true;
+  }
+  if (opts.filter !== undefined) {
+    playOpts.filter = opts.filter;
     hasOpts = true;
   }
   if (opts.force !== undefined) {

@@ -7,19 +7,23 @@ import type {
 } from "./element.js";
 import type {
   TonoEvent,
+  TonoFilterOptions,
   TonoInstance,
   TonoPlayOptions,
   TonoPreset,
+  TonoToneSpec,
 } from "./index.js";
 
 export type {
   TonoElementBinding,
   TonoElementOptions,
   TonoEvent,
+  TonoFilterOptions,
   TonoInstance,
   TonoPlayOptions,
   TonoPreset,
   TonoPresetName,
+  TonoToneSpec,
 };
 
 export interface TonoVueDirectiveBinding<V = TonoElementBinding> {

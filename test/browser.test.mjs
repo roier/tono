@@ -1196,4 +1196,138 @@ describe("Tono CDN browser integration (Chromium)", () => {
       server.close();
     }
   });
+
+  it("synthesizes programmatic attack/decay envelopes, pitchEnd sweeps, and BiquadFilterNode in Chromium", async () => {
+    const chromePath = findChromeBinary();
+    assert.ok(chromePath, "Chromium binary not found for browser test");
+
+    const dspHtml = `<!doctype html>
+      <html lang="en">
+        <head><meta charset="utf-8" /></head>
+        <body>
+          <button id="dsp-btn" type="button">Play DSP</button>
+          <button id="custom-btn" type="button">Play Custom</button>
+          <script type="module">
+            import { createTono } from "/dist/index.mjs";
+            const t = createTono({ storageKey: false });
+            t.registerPreset("pad", [
+              {
+                f0: 400,
+                f1: 400,
+                d: 0.1,
+                g: 0.03,
+                attack: 0.03,
+                decay: 0.15,
+                filter: { type: "lowpass", frequency: 850, Q: 2.0 },
+              },
+            ]);
+            document.getElementById("dsp-btn").addEventListener("click", () => {
+              t.play("confirm", {
+                pitch: 1.0,
+                pitchEnd: 1.4,
+                attack: 0.05,
+                decay: 0.22,
+                filter: { type: "bandpass", frequency: 1350, Q: 3.2 },
+              });
+            });
+            document.getElementById("custom-btn").addEventListener("click", () => {
+              t.play("pad", { filter: { frequency: 1100 } });
+            });
+          </script>
+        </body>
+      </html>`;
+
+    const { server, url } = await startStaticServer({
+      "/dsp.html": { mime: "text/html; charset=utf-8", body: dspHtml },
+    });
+    const cdp = await launchChromiumCdp(chromePath);
+    const consoleErrors = [];
+    const pageErrors = [];
+
+    try {
+      await cdp.send("Page.enable");
+      await cdp.send("Runtime.enable");
+      cdp.on("Runtime.exceptionThrown", (p) => {
+        pageErrors.push(p.exceptionDetails?.text || "exception");
+      });
+      cdp.on("Runtime.consoleAPICalled", (p) => {
+        if (p.type === "error") {
+          consoleErrors.push(p.args.map((a) => a.value || a.description).join(" "));
+        }
+      });
+
+      await cdp.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `
+          window.__dspFilters = [];
+          window.__dspFreqRamps = [];
+          const OrigCtx = window.AudioContext || window.webkitAudioContext;
+          if (OrigCtx) {
+            const origCreateFilter = OrigCtx.prototype.createBiquadFilter;
+            OrigCtx.prototype.createBiquadFilter = function () {
+              const f = origCreateFilter.apply(this, arguments);
+              const rec = { type: () => f.type, freq: null, q: null };
+              const origFreqSet = f.frequency.setValueAtTime.bind(f.frequency);
+              f.frequency.setValueAtTime = function (v, t) {
+                rec.freq = v;
+                return origFreqSet(v, t);
+              };
+              const origQSet = f.Q.setValueAtTime.bind(f.Q);
+              f.Q.setValueAtTime = function (v, t) {
+                rec.q = v;
+                return origQSet(v, t);
+              };
+              window.__dspFilters.push(rec);
+              return f;
+            };
+            const origCreateOsc = OrigCtx.prototype.createOscillator;
+            OrigCtx.prototype.createOscillator = function () {
+              const osc = origCreateOsc.apply(this, arguments);
+              const origRamp = osc.frequency.exponentialRampToValueAtTime.bind(osc.frequency);
+              osc.frequency.exponentialRampToValueAtTime = function (v, t) {
+                window.__dspFreqRamps.push(v);
+                return origRamp(v, t);
+              };
+              return osc;
+            };
+          }
+        `,
+      });
+
+      const loaded = new Promise((resolve) => cdp.on("Page.loadEventFired", resolve));
+      await cdp.send("Page.navigate", { url: `${url}/dsp.html` });
+      await loaded;
+
+      const dspRes = await cdp.evaluate(`(async () => {
+        const tick = () => new Promise((r) => setTimeout(r, 30));
+        document.getElementById('dsp-btn').click();
+        await tick();
+        document.getElementById('custom-btn').click();
+        await tick();
+        return {
+          filters: window.__dspFilters.map((r) => ({
+            type: r.type(),
+            freq: r.freq,
+            q: r.q,
+          })),
+          ramps: window.__dspFreqRamps,
+        };
+      })()`);
+
+      assert.equal(dspRes.filters.length, 4);
+      assert.equal(dspRes.filters[0].type, "bandpass");
+      assert.equal(dspRes.filters[0].freq, 1350);
+      assert.ok(Math.abs(dspRes.filters[0].q - 3.2) < 1e-4);
+      assert.equal(dspRes.filters[3].type, "lowpass");
+      assert.equal(dspRes.filters[3].freq, 1100);
+      assert.ok(Math.abs(dspRes.filters[3].q - 2.0) < 1e-4);
+      assert.equal(dspRes.ramps.length, 3);
+      assert.ok(Math.abs(dspRes.ramps[0] - 523.25 * 1.4) < 1e-2);
+
+      assert.deepEqual(consoleErrors, [], "Expected 0 console errors");
+      assert.deepEqual(pageErrors, [], "Expected 0 uncaught page errors");
+    } finally {
+      await cdp.close();
+      server.close();
+    }
+  });
 });

@@ -28,8 +28,8 @@ Save as `navbar.html` and serve over HTTP/HTTPS:
     <title>Tono Recipe — Tactile Navigation Bar</title>
     <script
       defer
-      src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js"
-      integrity="sha384-CowErpUbiSTyYG8FV0F6n6mJUgrQlus1IRNzKI9BFzH9G5ndCG0WdgAkSv2iI80N"
+      src="https://cdn.jsdelivr.net/gh/roier/tono@1.5.0/dist/tono.min.js"
+      integrity="sha384-XSQsGXXSpi61GfaFzZg00uk6yoEGCH2wysolTpYkWSSb4SLvwxw1xxXq+mBz9uEX"
       crossorigin="anonymous"
     ></script>
     <style>

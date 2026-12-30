@@ -11,19 +11,23 @@ import {
 } from "./index.js";
 import type {
   TonoEvent,
+  TonoFilterOptions,
   TonoInstance,
   TonoPlayOptions,
   TonoPreset,
+  TonoToneSpec,
 } from "./index.js";
 
 export type {
   TonoElementBinding,
   TonoElementOptions,
   TonoEvent,
+  TonoFilterOptions,
   TonoInstance,
   TonoPlayOptions,
   TonoPreset,
   TonoPresetName,
+  TonoToneSpec,
 };
 
 export interface TonoSvelteActionReturn<P = TonoElementBinding> {

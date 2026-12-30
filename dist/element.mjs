@@ -42,6 +42,22 @@ function buildPlayOptions(opts) {
     playOpts.pitch = opts.pitch;
     hasOpts = true;
   }
+  if (opts.pitchEnd !== undefined) {
+    playOpts.pitchEnd = opts.pitchEnd;
+    hasOpts = true;
+  }
+  if (opts.attack !== undefined) {
+    playOpts.attack = opts.attack;
+    hasOpts = true;
+  }
+  if (opts.decay !== undefined) {
+    playOpts.decay = opts.decay;
+    hasOpts = true;
+  }
+  if (opts.filter !== undefined) {
+    playOpts.filter = opts.filter;
+    hasOpts = true;
+  }
   if (opts.force !== undefined) {
     playOpts.force = opts.force;
     hasOpts = true;

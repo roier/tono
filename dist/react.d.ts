@@ -1,5 +1,5 @@
-import type { TonoInstance, TonoPlayOptions, TonoPreset } from "./index.js";
-export type { TonoInstance, TonoPlayOptions, TonoPreset };
+import type { TonoFilterOptions, TonoInstance, TonoPlayOptions, TonoPreset, TonoToneSpec } from "./index.js";
+export type { TonoFilterOptions, TonoInstance, TonoPlayOptions, TonoPreset, TonoToneSpec, };
 export interface UseTonoResult {
     readonly presets: readonly TonoPreset[];
     play(preset: TonoPreset | (string & {}), opts?: TonoPlayOptions): boolean;

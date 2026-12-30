@@ -1,19 +1,19 @@
 {
   "name": "@roier/tono",
-  "version": "1.4.1",
-  "cdnUrl": "https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js",
+  "version": "1.5.0",
+  "cdnUrl": "https://cdn.jsdelivr.net/gh/roier/tono@1.5.0/dist/tono.min.js",
   "files": {
     "dist/tono.min.js": {
-      "raw": 5367,
-      "gzip": 2555,
-      "brotli": 2310,
-      "integrity": "sha384-CowErpUbiSTyYG8FV0F6n6mJUgrQlus1IRNzKI9BFzH9G5ndCG0WdgAkSv2iI80N"
+      "raw": 5246,
+      "gzip": 2559,
+      "brotli": 2307,
+      "integrity": "sha384-XSQsGXXSpi61GfaFzZg00uk6yoEGCH2wysolTpYkWSSb4SLvwxw1xxXq+mBz9uEX"
     },
     "dist/index.mjs": {
-      "raw": 10538,
-      "gzip": 3446,
-      "brotli": 3059,
-      "integrity": "sha384-CU4HlMQn9dk/WDP/1X5bw1aZLfFatR6P7Id+7x5plV/5wpoqcpiDyZ5Mc0WlrofP"
+      "raw": 11799,
+      "gzip": 3903,
+      "brotli": 3459,
+      "integrity": "sha384-69Lrk5CeQXm4YOlK47B80UXNoTfVLmoKfqG5eDW5sm1WRhwaAF3MuXYJt2CxvAKi"
     },
     "dist/react.mjs": {
       "raw": 1336,
@@ -22,10 +22,10 @@
       "integrity": "sha384-dN+PSEE+1kLIL2TyB6ex9wzj0Pzf7fXlyi0tfSAw2bKaHTucQer0ZQW+VNy+45uz"
     },
     "dist/element.mjs": {
-      "raw": 4260,
-      "gzip": 1318,
-      "brotli": 1122,
-      "integrity": "sha384-T8ZhNKrEPlj3AxjAlJ8ZnimZNBpxgUc+sE41sSxm5QQc238Q8pWyArcPP4aj4KKB"
+      "raw": 4639,
+      "gzip": 1372,
+      "brotli": 1173,
+      "integrity": "sha384-2L2fw0d14+HvsWoIi7QQoB+gbcFcbj36tfV0ua+x2QmQjsUU/fDPxu/r1ZtZUba7"
     },
     "dist/vue.mjs": {
       "raw": 1346,

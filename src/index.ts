@@ -1,5 +1,14 @@
 // Tono — Tactile Web Audio micro-sound UI kit (0 KB external audio assets)
 
+import {
+  ENGINE_PRESETS,
+  createTonoEngine,
+  parseAttr,
+  parseModifiers,
+  scheduleSynth,
+} from "./engine.js";
+import type { PackProfile } from "./engine.js";
+
 export type TonoPreset =
   | "hover-tick"
   | "stage-drop"
@@ -14,6 +23,17 @@ export type TonoPack = "editorial" | "mechanical" | "minimal";
 
 export type TonoEvent = "hover" | "click" | "focus";
 
+export interface TonoFilterOptions {
+  /** Biquad filter type (default "lowpass") */
+  type?: BiquadFilterType;
+  /** Filter cutoff or center frequency in Hz (clamped to [20, 20000]) */
+  frequency?: number;
+  /** Filter resonance / Q factor (clamped to [0.0001, 1000]) */
+  Q?: number;
+  /** Filter gain in dB for peaking/shelf filters */
+  gain?: number;
+}
+
 export interface TonoToneSpec {
   /** Start frequency (Hz) */
   f0: number;
@@ -27,13 +47,27 @@ export interface TonoToneSpec {
   t?: OscillatorType;
   /** Delay offset (seconds) */
   w?: number;
+  /** Attack ramp duration (seconds) */
+  attack?: number;
+  /** Decay ramp duration (seconds) */
+  decay?: number;
+  /** Optional BiquadFilterNode shaping */
+  filter?: TonoFilterOptions;
 }
 
 export interface TonoPlayOptions {
   /** Gain multiplier (default 1) */
   volume?: number;
-  /** Frequency multiplier (default 1) */
+  /** Start/overall frequency multiplier (default 1) */
   pitch?: number;
+  /** End frequency multiplier for programmatic pitch sweep (default `pitch`) */
+  pitchEnd?: number;
+  /** Volume envelope attack duration in seconds */
+  attack?: number;
+  /** Volume envelope decay duration in seconds */
+  decay?: number;
+  /** Optional BiquadFilterNode shaping applied before destination */
+  filter?: TonoFilterOptions;
   /** Play even if muted or prefers-reduced-motion is enabled */
   force?: boolean;
 }
@@ -72,66 +106,7 @@ export interface TonoInstance {
   bindDom(root?: Document | Element): () => void;
 }
 
-type PackProfile = readonly [number, number, number, OscillatorType?];
-
-const PACK_PROFILES: Record<TonoPack, PackProfile> = {
-  editorial: [1, 1, 1],
-  mechanical: [1.25, 0.58, 1.15, "triangle"],
-  minimal: [0.88, 0.72, 0.55, "sine"],
-};
-
-const PRESET_RECIPES: Record<TonoPreset, readonly TonoToneSpec[]> = {
-  "hover-tick": [{ f0: 820, f1: 620, d: 0.028, g: 0.022, t: "triangle" }],
-  "stage-drop": [
-    { f0: 190, f1: 95, d: 0.09, g: 0.05, t: "triangle" },
-    { f0: 540, f1: 760, d: 0.12, g: 0.032, w: 0.045 },
-  ],
-  switch: [{ f0: 587, f1: 740, d: 0.065, g: 0.032 }],
-  "zoom-in": [{ f0: 440, f1: 660, d: 0.11, g: 0.042 }],
-  "zoom-out": [{ f0: 520, f1: 330, d: 0.095, g: 0.036 }],
-  confirm: [
-    { f0: 523.25, f1: 523.25, d: 0.24, g: 0.026 },
-    { f0: 659.25, f1: 659.25, d: 0.24, g: 0.024, w: 0.055 },
-    { f0: 783.99, f1: 783.99, d: 0.28, g: 0.024, w: 0.11 },
-  ],
-  error: [
-    { f0: 240, f1: 165, d: 0.075, g: 0.038, t: "triangle" },
-    { f0: 185, f1: 130, d: 0.09, g: 0.032, t: "triangle", w: 0.085 },
-  ],
-  tap: [
-    { f0: 320, f1: 180, d: 0.038, g: 0.035, t: "triangle" },
-    { f0: 140, f1: 90, d: 0.045, g: 0.024 },
-  ],
-};
-
-export const TONO_PRESETS: readonly TonoPreset[] = Object.freeze(
-  Object.keys(PRESET_RECIPES) as TonoPreset[],
-);
-
-const PRESET_SET = new Set<string>(TONO_PRESETS);
-const ATTR_SELECTOR = "[tono],[data-tono]";
-const TOGGLE_SELECTOR = "[tono-toggle],[data-tono-toggle]";
-
-function parseAttr(
-  raw: string | null | undefined,
-  extra?: ReadonlyMap<string, readonly TonoToneSpec[]>,
-): Partial<Record<TonoEvent, string>> {
-  const map: Partial<Record<TonoEvent, string>> = {};
-  if (!raw) return map;
-  for (const rawTok of raw.trim().split(/[\s,;]+/)) {
-    const token = rawTok.toLowerCase();
-    const colonIdx = token.indexOf(":");
-    const ev = colonIdx > 0 ? token.slice(0, colonIdx) : "";
-    const preset = token.slice(colonIdx + 1);
-    if (!preset || (!PRESET_SET.has(preset) && !extra?.has(preset))) continue;
-    if (colonIdx !== -1) {
-      if (ev === "hover" || ev === "click" || ev === "focus") map[ev] = preset;
-    } else {
-      map[preset === "hover-tick" ? "hover" : "click"] = preset;
-    }
-  }
-  return map;
-}
+export const TONO_PRESETS: readonly TonoPreset[] = ENGINE_PRESETS;
 
 export function parseTonoAttr(
   raw: string | null | undefined,
@@ -139,350 +114,69 @@ export function parseTonoAttr(
   return parseAttr(raw) as Partial<Record<TonoEvent, TonoPreset>>;
 }
 
-function parseBoundNum(
-  raw: string | null | undefined,
-  min: number,
-  max: number,
-): number | undefined {
-  const s = raw?.trim();
-  if (!s) return undefined;
-  const n = +s;
-  return n >= min && n <= max ? n : undefined;
-}
-
-function readAttr(el: Element, name: string): string | null {
-  return el.getAttribute(name) ?? el.getAttribute("data-" + name);
-}
-
 export function parseTonoModifiers(
   rawVolume?: string | null,
   rawPitch?: string | null,
 ): TonoAttrModifiers {
-  const mods: TonoAttrModifiers = {};
-  const volume = parseBoundNum(rawVolume, 0, 2);
-  const pitch = parseBoundNum(rawPitch, 0.25, 4);
-  if (volume !== undefined) mods.volume = volume;
-  if (pitch !== undefined) mods.pitch = pitch;
-  return mods;
+  return parseModifiers(rawVolume, rawPitch);
 }
 
-const G = globalThis;
-
-function getDoc(): Document | null {
-  return typeof document !== "undefined" ? document : null;
+function isFin(n: number | undefined): n is number {
+  return typeof n === "number" && Number.isFinite(n);
 }
 
-function matchQuery(query: string): boolean {
-  try {
-    return G.matchMedia?.(query).matches ?? false;
-  } catch {
-    return false;
-  }
+function clamp(n: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, n));
 }
 
-function readStorage(key: string | false): boolean | null {
-  if (!key) return null;
-  try {
-    const val = G.localStorage?.getItem(key);
-    return val === "true" || val === "1"
-      ? true
-      : val === "false" || val === "0"
-        ? false
-        : null;
-  } catch {
-    // Ignore storage access errors in restricted frames
-    return null;
-  }
-}
-
-function callCtx(ctx: AudioContext, method: "resume" | "suspend"): void {
-  try {
-    ctx[method]?.()?.catch?.(() => {});
-  } catch {
-    // Ignore audio state errors prior to gesture
-  }
-}
-
-function closestEl(target: EventTarget | null, selector: string): Element | null {
-  return (target as Element | null)?.closest?.(selector) ?? null;
-}
-
-function closestAttr(target: EventTarget | null): Element | null {
-  return closestEl(target, ATTR_SELECTOR);
-}
-
-function scheduleTone(
+function scheduleDspTone(
   ctx: AudioContext,
   spec: TonoToneSpec,
   volume: number,
-  pitch: number,
+  opts: TonoPlayOptions,
   pack: PackProfile,
 ): void {
-  const [pm, dm, gm, wave] = pack;
-  const d = Math.max(0.012, spec.d * dm);
-  const now = ctx.currentTime + (spec.w || 0) * dm;
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  const peak = Math.max(0.0002, spec.g * gm * volume);
-  const f0 = Math.max(20, spec.f0 * pm * pitch);
-  const f1 = Math.max(20, spec.f1 * pm * pitch);
+  const dm = pack[1];
+  const rawA = opts.attack ?? spec.attack;
+  const rawD = opts.decay ?? spec.decay;
+  const decay = isFin(rawD) && rawD >= 0 ? Math.max(0.005, rawD) : undefined;
+  const baseD = Math.max(0.012, spec.d * dm);
+  const attack =
+    isFin(rawA) && rawA >= 0
+      ? Math.max(0.001, rawA)
+      : Math.min(0.012, (decay ?? baseD) * 0.25);
+  const d =
+    decay !== undefined
+      ? Math.max(0.012, attack + decay)
+      : Math.max(baseD, attack + 0.005);
 
-  osc.type = wave || spec.t || "sine";
-  osc.frequency.setValueAtTime(f0, now);
-  if (f0 !== f1) osc.frequency.exponentialRampToValueAtTime(f1, now + d);
-
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(peak, now + Math.min(0.012, d * 0.25));
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + d);
-
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.onended = () => {
-    try {
-      osc.disconnect();
-      gain.disconnect();
-    } catch {
-      // Ignore already-disconnected nodes
+  const p0 = isFin(opts.pitch) && opts.pitch > 0 ? opts.pitch : 1;
+  const p1 = isFin(opts.pitchEnd) && opts.pitchEnd > 0 ? opts.pitchEnd : p0;
+  const flt =
+    spec.filter && opts.filter
+      ? { ...spec.filter, ...opts.filter }
+      : (opts.filter ?? spec.filter);
+  let biquad: BiquadFilterNode | undefined;
+  if (flt && typeof ctx.createBiquadFilter === "function") {
+    const now = ctx.currentTime + (spec.w || 0) * dm;
+    biquad = ctx.createBiquadFilter();
+    if (flt.type) biquad.type = flt.type;
+    if (isFin(flt.frequency)) {
+      biquad.frequency.setValueAtTime(clamp(flt.frequency, 20, 20000), now);
     }
-  };
-  osc.start(now);
-  osc.stop(now + d + 0.012);
+    if (isFin(flt.Q)) {
+      biquad.Q.setValueAtTime(clamp(flt.Q, 0.0001, 1000), now);
+    }
+    if (isFin(flt.gain)) {
+      biquad.gain.setValueAtTime(flt.gain, now);
+    }
+  }
+
+  scheduleSynth(ctx, spec, volume, p0, p1, attack, d, pack, biquad);
 }
 
 export function createTono(config: TonoConfig = {}): TonoInstance {
-  const storageKey = config.storageKey ?? "tono:muted";
-  const respectReducedMotion = config.respectReducedMotion ?? true;
-  const ignoreTouchHover = config.ignoreTouchHover ?? true;
-  const baseVolume = config.volume ?? 1;
-  const hoverThrottleMs = config.hoverThrottleMs ?? 65;
-  const packKey = config.pack?.trim().toLowerCase() as TonoPack | undefined;
-  const pack: PackProfile =
-    (packKey && PACK_PROFILES[packKey]) || PACK_PROFILES.editorial;
-
-  const stored = readStorage(storageKey);
-  let muted = config.muted ?? stored ?? false;
-  let audioCtx: AudioContext | null = null;
-  let lastHoverAt = -Infinity;
-  const boundRoots = new Set<Document | Element>();
-  const cleanups = new Map<Document | Element, () => void>();
-  const listeners = new Set<(muted: boolean) => void>();
-  const customPresets = new Map<string, readonly TonoToneSpec[]>();
-
-  function resumeCtx(ctx: AudioContext): void {
-    const state = ctx.state as string;
-    if (state === "suspended" || state === "interrupted") {
-      callCtx(ctx, "resume");
-    }
-  }
-
-  function ensureCtx(): AudioContext | null {
-    const g = G as unknown as {
-      AudioContext?: typeof AudioContext;
-      webkitAudioContext?: typeof AudioContext;
-    };
-    const Ctor = g.AudioContext || g.webkitAudioContext;
-    if (!Ctor) return null;
-    if (!audioCtx || (audioCtx.state as string) === "closed") {
-      audioCtx = new Ctor();
-    }
-    resumeCtx(audioCtx);
-    return audioCtx;
-  }
-
-  function syncToggleUI(scope?: Document | Element): void {
-    const doc = getDoc();
-    const roots = scope
-      ? [scope]
-      : boundRoots.size > 0
-        ? [...boundRoots]
-        : doc
-          ? [doc]
-          : [];
-    const val = String(muted);
-    for (const root of roots) {
-      if ("querySelectorAll" in root) {
-        for (const el of root.querySelectorAll(TOGGLE_SELECTOR)) {
-          el.setAttribute("aria-pressed", val);
-          el.setAttribute("data-tono-muted", val);
-        }
-      }
-    }
-    doc?.documentElement?.setAttribute("data-tono-muted", val);
-  }
-
-  function isMuted(): boolean {
-    return muted;
-  }
-
-  function subscribe(listener: (muted: boolean) => void): () => void {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
-  }
-
-  function registerPreset(name: string, tones: readonly TonoToneSpec[]): void {
-    const key = name.trim().toLowerCase();
-    if (key && tones.length > 0) customPresets.set(key, tones.slice());
-  }
-
-  function setMuted(next: boolean): boolean {
-    const prev = muted;
-    muted = !!next;
-    if (storageKey) {
-      try {
-        G.localStorage?.setItem(storageKey, String(muted));
-      } catch {
-        // Ignore storage access errors
-      }
-    }
-    syncToggleUI();
-    if (muted !== prev) {
-      for (const listener of listeners) listener(muted);
-    }
-    return muted;
-  }
-
-  function play(
-    preset: TonoPreset | (string & {}),
-    opts: TonoPlayOptions = {},
-  ): boolean {
-    const key = preset.toLowerCase();
-    const recipe =
-      customPresets.get(key) ??
-      (PRESET_SET.has(key) ? PRESET_RECIPES[key as TonoPreset] : undefined);
-    if (!recipe) return false;
-    if (
-      !opts.force &&
-      (muted ||
-        (respectReducedMotion && matchQuery("(prefers-reduced-motion: reduce)")))
-    ) {
-      return false;
-    }
-
-    if (key === "hover-tick" && !opts.force) {
-      const now =
-        typeof performance !== "undefined" ? performance.now() : Date.now();
-      if (now - lastHoverAt < hoverThrottleMs) return false;
-      lastHoverAt = now;
-    }
-
-    const ctx = ensureCtx();
-    if (!ctx) return false;
-
-    const volume = (opts.volume ?? 1) * baseVolume;
-    const pitch = opts.pitch ?? 1;
-    if (volume <= 0) return false;
-
-    for (const tone of recipe) scheduleTone(ctx, tone, volume, pitch, pack);
-    return true;
-  }
-
-  function triggerEl(el: Element | null, ev: TonoEvent): void {
-    const preset = el && parseAttr(readAttr(el, "tono"), customPresets)[ev];
-    if (!preset) return;
-    play(
-      preset,
-      parseTonoModifiers(
-        readAttr(el, "tono-volume"),
-        readAttr(el, "tono-pitch"),
-      ),
-    );
-  }
-
-  function bindDom(root?: Document | Element): () => void {
-    const target = root ?? getDoc();
-    if (!target) return () => {};
-
-    const existing = cleanups.get(target);
-    if (existing) return existing;
-
-    boundRoots.add(target);
-    syncToggleUI(target);
-
-    const unlock = () => {
-      if (!muted) ensureCtx();
-    };
-
-    const onClick = (ev: Event) => {
-      const toggleEl = closestEl(ev.target, TOGGLE_SELECTOR);
-      if (toggleEl) {
-        if (!setMuted(!muted) && !toggleEl.matches(ATTR_SELECTOR)) {
-          play("switch");
-        }
-        return;
-      }
-      triggerEl(closestAttr(ev.target), "click");
-    };
-
-    const onPointerOver = (ev: Event) => {
-      const pe = ev as PointerEvent;
-      const pt = pe.pointerType;
-      if (
-        ignoreTouchHover &&
-        (pt === "touch" ||
-          (pt !== "mouse" &&
-            pt !== "pen" &&
-            matchQuery("(pointer: coarse)")))
-      ) {
-        return;
-      }
-      const el = closestAttr(pe.target);
-      if (!el || closestAttr(pe.relatedTarget) === el) return;
-      triggerEl(el, "hover");
-    };
-
-    const onFocusIn = (ev: Event) => {
-      triggerEl(closestAttr(ev.target), "focus");
-    };
-
-    const visDoc: Document | null =
-      "visibilityState" in target ? target : (target.ownerDocument ?? getDoc());
-
-    const onVisibilityChange = () => {
-      if (!audioCtx || !visDoc) return;
-      if (visDoc.visibilityState === "hidden") {
-        if (audioCtx.state === "running") callCtx(audioCtx, "suspend");
-      } else if (!muted) {
-        resumeCtx(audioCtx);
-      }
-    };
-
-    const unlockOpts: AddEventListenerOptions = { capture: true, passive: true };
-    const bindings: Array<
-      [EventTarget, string, EventListener, AddEventListenerOptions?]
-    > = [
-      [target, "pointerdown", unlock, unlockOpts],
-      [target, "keydown", unlock, unlockOpts],
-      [target, "touchstart", unlock, unlockOpts],
-      [target, "click", onClick],
-      [target, "pointerover", onPointerOver],
-      [target, "focusin", onFocusIn],
-    ];
-    if (visDoc && typeof visDoc.addEventListener === "function") {
-      bindings.push([visDoc, "visibilitychange", onVisibilityChange]);
-    }
-    for (const [t, k, fn, o] of bindings) t.addEventListener(k, fn, o);
-
-    const unbind = () => {
-      for (const [t, k, fn, o] of bindings) t.removeEventListener(k, fn, o);
-      boundRoots.delete(target);
-      cleanups.delete(target);
-    };
-
-    cleanups.set(target, unbind);
-    return unbind;
-  }
-
-  return {
-    presets: TONO_PRESETS,
-    play,
-    registerPreset,
-    setMuted,
-    isMuted,
-    subscribe,
-    bindDom,
-  };
+  return createTonoEngine(config, scheduleDspTone);
 }
 
 let defaultTono: TonoInstance | undefined;

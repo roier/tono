@@ -4,12 +4,19 @@ All notable changes to **@roier/tono** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-30
 
 ### Added
+- **Programmatic volume/pitch envelope & `BiquadFilterNode` options (`@roier/tono`, `@roier/tono/react`, `@roier/tono/vue`, `@roier/tono/svelte`)**:
+  - Exported `TonoFilterOptions` (`type`, `frequency`, `Q`, `gain`) and extended `TonoPlayOptions` and `TonoToneSpec` with optional `attack`, `decay`, `pitchEnd`, and `filter` parameters for programmatic ADSR-style attack/decay shaping, pitch sweeps, and Web Audio `BiquadFilterNode` filtering (`lowpass`, `highpass`, `bandpass`, `peaking`, etc.) with automatic bounds clamping and `osc.onended` disconnect cleanup.
+  - Updated `registerPreset()` tone specs and `TonoElementOptions` (`dist/element.mjs`) so custom presets and Vue/Svelte element bindings support per-tone envelopes, `pitchEnd`, and `filter` overrides cleanly in strict TypeScript (`strict: true`, `exactOptionalPropertyTypes: true`, zero `any`).
+  - Added comprehensive unit tests in [`test/unit.test.mjs`](./test/unit.test.mjs) and a headless Chromium E2E test in [`test/browser.test.mjs`](./test/browser.test.mjs) verifying real `BiquadFilterNode` and `OscillatorNode` frequency ramp scheduling.
 - **Interactive HTML recipes (`examples/`)**:
   - Added [`examples/README.md`](./examples/README.md), [`examples/navbar.md`](./examples/navbar.md), [`examples/segmented-switch.md`](./examples/segmented-switch.md), [`examples/form-validation.md`](./examples/form-validation.md), and [`examples/accessible-modal.md`](./examples/accessible-modal.md) with standalone HTML/CSS/JS recipes for tactile navigation bars, WAI-ARIA segmented switches with `data-tono-pitch` progression, accessible `confirm` / `error` form validation, and native `<dialog>` modal triggers.
   - Linked all recipes from [`README.md`](./README.md), added `"examples"` to `package.json` `files`, and added automated unit + headless Chromium verification in [`test/unit.test.mjs`](./test/unit.test.mjs) and [`test/browser.test.mjs`](./test/browser.test.mjs).
+
+### Changed
+- **Shared synth engine split (`src/engine.ts`)**: Extracted shared Web Audio oscillator/gain scheduling (`scheduleSynth`) and DOM engine (`createTonoEngine`) so `@roier/tono` ESM (`dist/index.mjs`) includes full programmatic DSP envelope/filter support while the drop-in CDN bundle (`dist/tono.min.js`) trims down to `5246 B` raw / `2559 B` gzipped (`<= 2.5 KB` budget).
 
 ## [1.4.1] - 2026-12-21
 

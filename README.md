@@ -29,7 +29,7 @@ Tono synthesizes subtle, physical UI micro-sounds directly in the browser using 
 Add one `<script>` tag and annotate any element with `tono="..."` or `data-tono="..."`:
 
 ```html
-<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/gh/roier/tono@1.5.0/dist/tono.min.js"></script>
 ```
 
 Or pin with Subresource Integrity (`sha384`, generated in [`dist/sri.json`](./dist/sri.json)):
@@ -37,8 +37,8 @@ Or pin with Subresource Integrity (`sha384`, generated in [`dist/sri.json`](./di
 ```html
 <script
   defer
-  src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js"
-  integrity="sha384-CowErpUbiSTyYG8FV0F6n6mJUgrQlus1IRNzKI9BFzH9G5ndCG0WdgAkSv2iI80N"
+  src="https://cdn.jsdelivr.net/gh/roier/tono@1.5.0/dist/tono.min.js"
+  integrity="sha384-XSQsGXXSpi61GfaFzZg00uk6yoEGCH2wysolTpYkWSSb4SLvwxw1xxXq+mBz9uEX"
   crossorigin="anonymous"
 ></script>
 ```
@@ -46,7 +46,7 @@ Or pin with Subresource Integrity (`sha384`, generated in [`dist/sri.json`](./di
 Choose a curated sound pack (`editorial`, `mechanical`, or `minimal`) directly on the script tag:
 
 ```html
-<script defer data-tono-pack="mechanical" src="https://cdn.jsdelivr.net/gh/roier/tono@1.4.1/dist/tono.min.js"></script>
+<script defer data-tono-pack="mechanical" src="https://cdn.jsdelivr.net/gh/roier/tono@1.5.0/dist/tono.min.js"></script>
 ```
 
 ### HTML Attribute Ergonomics
@@ -103,14 +103,21 @@ import {
   TONO_PRESETS,
 } from "@roier/tono";
 
-// Trigger a preset directly
+// Trigger a preset directly (supports volume/pitch, attack/decay, pitchEnd sweep, and BiquadFilterNode)
 play("stage-drop");
-play("confirm", { volume: 0.8, pitch: 1.05 });
+play("confirm", {
+  volume: 0.8,
+  pitch: 1.0,
+  pitchEnd: 1.25,
+  attack: 0.02,
+  decay: 0.18,
+  filter: { type: "lowpass", frequency: 1400, Q: 1.8 },
+});
 
 // Register a custom branded micro-sound (works with play() and tono="..." attributes)
 registerPreset("brand-chime", [
-  { f0: 520, f1: 780, d: 0.06, g: 0.03, t: "sine" },
-  { f0: 780, f1: 1040, d: 0.08, g: 0.022, t: "triangle", w: 0.04 },
+  { f0: 520, f1: 780, d: 0.06, g: 0.03, t: "sine", filter: { type: "bandpass", frequency: 1100, Q: 2.0 } },
+  { f0: 780, f1: 1040, d: 0.08, g: 0.022, t: "triangle", w: 0.04, attack: 0.015, decay: 0.09 },
 ]);
 play("brand-chime");
 
@@ -253,8 +260,8 @@ Standalone, copy-paste HTML/CSS/JS recipes (also verified in headless Chromium v
 
 ### Core (`@roier/tono`)
 
-- `play(preset, opts?)` — Synthesizes a built-in or custom registered preset. `opts`: `{ volume?: number; pitch?: number; force?: boolean }`.
-- `registerPreset(name, tones)` — Registers a custom multi-tone preset (`readonly TonoToneSpec[]`) usable via `play(name)` and `tono="..."` attributes.
+- `play(preset, opts?)` — Synthesizes a built-in or custom registered preset. `opts` (`TonoPlayOptions`): `{ volume?: number; pitch?: number; pitchEnd?: number; attack?: number; decay?: number; filter?: TonoFilterOptions; force?: boolean }` (envelope, `pitchEnd`, and `BiquadFilterNode` options apply in ESM/framework subpaths; CDN drop-in keeps the core `< 2.5 KB` gzipped synth).
+- `registerPreset(name, tones)` — Registers a custom multi-tone preset (`readonly TonoToneSpec[]`, each tone optionally accepting `attack`, `decay`, and `filter`) usable via `play(name)` and `tono="..."` attributes.
 - `createTono(config?)` — Returns an isolated instance `{ play, registerPreset, setMuted, isMuted, subscribe, bindDom, presets }`. Supports `pack?: "editorial" | "mechanical" | "minimal"`.
 - `setMuted(muted)` — Updates mute state, persists to `localStorage`, notifies `subscribe()` listeners, and syncs `[tono-toggle]` DOM attributes.
 - `isMuted()` — Returns current mute state.
@@ -271,13 +278,13 @@ Standalone, copy-paste HTML/CSS/JS recipes (also verified in headless Chromium v
 
 ### Vue (`@roier/tono/vue`)
 
-- `vTono` — Vue 3 directive (`mounted`, `updated`, `unmounted`, `getSSRProps`) supporting preset strings, multi-event strings, `:hover`/`:click`/`:focus` args or modifiers, `false`/`null` disabling, and `{ hover, click, focus, preset, event, volume, pitch, force, instance }` options.
+- `vTono` — Vue 3 directive (`mounted`, `updated`, `unmounted`, `getSSRProps`) supporting preset strings, multi-event strings, `:hover`/`:click`/`:focus` args or modifiers, `false`/`null` disabling, and `{ hover, click, focus, preset, event, volume, pitch, pitchEnd, attack, decay, filter, force, instance }` options.
 - `tonoPlugin` / `createTonoPlugin(instance?)` — Registers `v-tono` globally via `app.use(tonoPlugin)`.
 - `createTonoDirective(instance?)` — Returns a `v-tono` directive bound to a custom `createTono()` instance.
 
 ### Svelte (`@roier/tono/svelte`)
 
-- `tono` / `createTonoAction(instance?)` — Svelte `use:tono` action supporting reactive `update()` and `destroy()` cleanup for preset strings and `{ hover, click, focus, preset, event, volume, pitch, force, instance }` options.
+- `tono` / `createTonoAction(instance?)` — Svelte `use:tono` action supporting reactive `update()` and `destroy()` cleanup for preset strings and `{ hover, click, focus, preset, event, volume, pitch, pitchEnd, attack, decay, filter, force, instance }` options.
 - `tonoMuted` / `createTonoMutedStore(instance?)` — Svelte-compatible reactive store (`subscribe`, `setMuted`, `toggleMuted`, `isMuted`) synced live with `setMuted()` and `[tono-toggle]`.
 
 ---

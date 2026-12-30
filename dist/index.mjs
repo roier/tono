@@ -1,4 +1,4 @@
-// src/index.ts
+// src/engine.ts
 var PACK_PROFILES = {
   editorial: [1, 1, 1],
   mechanical: [1.25, 0.58, 1.15, "triangle"],
@@ -27,16 +27,15 @@ var PRESET_RECIPES = {
     { f0: 140, f1: 90, d: 0.045, g: 0.024 }
   ]
 };
-var TONO_PRESETS = Object.freeze(Object.keys(PRESET_RECIPES));
-var PRESET_SET = new Set(TONO_PRESETS);
+var ENGINE_PRESETS = Object.freeze(Object.keys(PRESET_RECIPES));
+var PRESET_SET = new Set(ENGINE_PRESETS);
 var ATTR_SELECTOR = "[tono],[data-tono]";
 var TOGGLE_SELECTOR = "[tono-toggle],[data-tono-toggle]";
 function parseAttr(raw, extra) {
   const map = {};
   if (!raw)
     return map;
-  for (const rawTok of raw.trim().split(/[\s,;]+/)) {
-    const token = rawTok.toLowerCase();
+  for (const token of raw.trim().toLowerCase().split(/[\s,;]+/)) {
     const colonIdx = token.indexOf(":");
     const ev = colonIdx > 0 ? token.slice(0, colonIdx) : "";
     const preset = token.slice(colonIdx + 1);
@@ -51,33 +50,22 @@ function parseAttr(raw, extra) {
   }
   return map;
 }
-function parseTonoAttr(raw) {
-  return parseAttr(raw);
-}
-function parseBoundNum(raw, min, max) {
-  const s = raw?.trim();
-  if (!s)
-    return;
-  const n = +s;
-  return n >= min && n <= max ? n : undefined;
-}
 function readAttr(el, name) {
   return el.getAttribute(name) ?? el.getAttribute("data-" + name);
 }
-function parseTonoModifiers(rawVolume, rawPitch) {
+function parseModifiers(rawVolume, rawPitch) {
   const mods = {};
-  const volume = parseBoundNum(rawVolume, 0, 2);
-  const pitch = parseBoundNum(rawPitch, 0.25, 4);
-  if (volume !== undefined)
-    mods.volume = volume;
-  if (pitch !== undefined)
-    mods.pitch = pitch;
+  const set = (key, raw, min, max) => {
+    const s = raw?.trim();
+    const n = s ? +s : NaN;
+    if (n >= min && n <= max)
+      mods[key] = n;
+  };
+  set("volume", rawVolume, 0, 2);
+  set("pitch", rawPitch, 0.25, 4);
   return mods;
 }
 var G = globalThis;
-function getDoc() {
-  return typeof document !== "undefined" ? document : null;
-}
 function matchQuery(query) {
   try {
     return G.matchMedia?.(query).matches ?? false;
@@ -85,12 +73,17 @@ function matchQuery(query) {
     return false;
   }
 }
-function readStorage(key) {
+function store(key, val) {
   if (!key)
     return null;
   try {
-    const val = G.localStorage?.getItem(key);
-    return val === "true" || val === "1" ? true : val === "false" || val === "0" ? false : null;
+    const ls = G.localStorage;
+    if (val !== undefined) {
+      ls?.setItem(key, val);
+      return null;
+    }
+    const raw = ls?.getItem(key);
+    return raw === "true" || raw === "1" ? true : raw === "false" || raw === "0" ? false : null;
   } catch {
     return null;
   }
@@ -106,43 +99,41 @@ function closestEl(target, selector) {
 function closestAttr(target) {
   return closestEl(target, ATTR_SELECTOR);
 }
-function scheduleTone(ctx, spec, volume, pitch, pack) {
+function scheduleSynth(ctx, spec, volume, pitch0, pitch1, attack, d, pack, filterNode) {
   const [pm, dm, gm, wave] = pack;
-  const d = Math.max(0.012, spec.d * dm);
   const now = ctx.currentTime + (spec.w || 0) * dm;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   const peak = Math.max(0.0002, spec.g * gm * volume);
-  const f0 = Math.max(20, spec.f0 * pm * pitch);
-  const f1 = Math.max(20, spec.f1 * pm * pitch);
+  const f0 = Math.max(20, spec.f0 * pm * pitch0);
+  const f1 = Math.max(20, spec.f1 * pm * pitch1);
   osc.type = wave || spec.t || "sine";
   osc.frequency.setValueAtTime(f0, now);
   if (f0 !== f1)
     osc.frequency.exponentialRampToValueAtTime(f1, now + d);
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(peak, now + Math.min(0.012, d * 0.25));
+  gain.gain.linearRampToValueAtTime(peak, now + attack);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + d);
   osc.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(filterNode ?? ctx.destination);
+  filterNode?.connect(ctx.destination);
   osc.onended = () => {
     try {
-      osc.disconnect();
-      gain.disconnect();
+      for (const n of [osc, gain, filterNode])
+        n?.disconnect();
     } catch {}
   };
   osc.start(now);
   osc.stop(now + d + 0.012);
 }
-function createTono(config = {}) {
+function createTonoEngine(config = {}, schedule) {
   const storageKey = config.storageKey ?? "tono:muted";
   const respectReducedMotion = config.respectReducedMotion ?? true;
   const ignoreTouchHover = config.ignoreTouchHover ?? true;
   const baseVolume = config.volume ?? 1;
   const hoverThrottleMs = config.hoverThrottleMs ?? 65;
-  const packKey = config.pack?.trim().toLowerCase();
-  const pack = packKey && PACK_PROFILES[packKey] || PACK_PROFILES.editorial;
-  const stored = readStorage(storageKey);
-  let muted = config.muted ?? stored ?? false;
+  const pack = PACK_PROFILES[config.pack?.trim().toLowerCase() || "editorial"] || PACK_PROFILES.editorial;
+  let muted = config.muted ?? store(storageKey) ?? false;
   let audioCtx = null;
   let lastHoverAt = -Infinity;
   const boundRoots = new Set;
@@ -156,8 +147,7 @@ function createTono(config = {}) {
     }
   }
   function ensureCtx() {
-    const g = G;
-    const Ctor = g.AudioContext || g.webkitAudioContext;
+    const Ctor = G.AudioContext || G.webkitAudioContext;
     if (!Ctor)
       return null;
     if (!audioCtx || audioCtx.state === "closed") {
@@ -167,15 +157,13 @@ function createTono(config = {}) {
     return audioCtx;
   }
   function syncToggleUI(scope) {
-    const doc = getDoc();
-    const roots = scope ? [scope] : boundRoots.size > 0 ? [...boundRoots] : doc ? [doc] : [];
+    const doc = G.document;
+    const roots = scope ? [scope] : boundRoots.size ? [...boundRoots] : doc ? [doc] : [];
     const val = String(muted);
     for (const root of roots) {
-      if ("querySelectorAll" in root) {
-        for (const el of root.querySelectorAll(TOGGLE_SELECTOR)) {
-          el.setAttribute("aria-pressed", val);
-          el.setAttribute("data-tono-muted", val);
-        }
+      for (const el of root.querySelectorAll?.(TOGGLE_SELECTOR) ?? []) {
+        el.setAttribute("aria-pressed", val);
+        el.setAttribute("data-tono-muted", val);
       }
     }
     doc?.documentElement?.setAttribute("data-tono-muted", val);
@@ -197,11 +185,7 @@ function createTono(config = {}) {
   function setMuted(next) {
     const prev = muted;
     muted = !!next;
-    if (storageKey) {
-      try {
-        G.localStorage?.setItem(storageKey, String(muted));
-      } catch {}
-    }
+    store(storageKey, String(muted));
     syncToggleUI();
     if (muted !== prev) {
       for (const listener of listeners)
@@ -218,7 +202,7 @@ function createTono(config = {}) {
       return false;
     }
     if (key === "hover-tick" && !opts.force) {
-      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const now = (G.performance ?? Date).now();
       if (now - lastHoverAt < hoverThrottleMs)
         return false;
       lastHoverAt = now;
@@ -227,21 +211,20 @@ function createTono(config = {}) {
     if (!ctx)
       return false;
     const volume = (opts.volume ?? 1) * baseVolume;
-    const pitch = opts.pitch ?? 1;
     if (volume <= 0)
       return false;
     for (const tone of recipe)
-      scheduleTone(ctx, tone, volume, pitch, pack);
+      schedule(ctx, tone, volume, opts, pack);
     return true;
   }
   function triggerEl(el, ev) {
     const preset = el && parseAttr(readAttr(el, "tono"), customPresets)[ev];
     if (!preset)
       return;
-    play(preset, parseTonoModifiers(readAttr(el, "tono-volume"), readAttr(el, "tono-pitch")));
+    play(preset, parseModifiers(readAttr(el, "tono-volume"), readAttr(el, "tono-pitch")));
   }
   function bindDom(root) {
-    const target = root ?? getDoc();
+    const target = root ?? G.document;
     if (!target)
       return () => {};
     const existing = cleanups.get(target);
@@ -277,7 +260,7 @@ function createTono(config = {}) {
     const onFocusIn = (ev) => {
       triggerEl(closestAttr(ev.target), "focus");
     };
-    const visDoc = "visibilityState" in target ? target : target.ownerDocument ?? getDoc();
+    const visDoc = "visibilityState" in target ? target : target.ownerDocument ?? G.document;
     const onVisibilityChange = () => {
       if (!audioCtx || !visDoc)
         return;
@@ -289,22 +272,21 @@ function createTono(config = {}) {
       }
     };
     const unlockOpts = { capture: true, passive: true };
-    const bindings = [
-      [target, "pointerdown", unlock, unlockOpts],
-      [target, "keydown", unlock, unlockOpts],
-      [target, "touchstart", unlock, unlockOpts],
-      [target, "click", onClick],
-      [target, "pointerover", onPointerOver],
-      [target, "focusin", onFocusIn]
-    ];
-    if (visDoc && typeof visDoc.addEventListener === "function") {
-      bindings.push([visDoc, "visibilitychange", onVisibilityChange]);
-    }
-    for (const [t, k, fn, o] of bindings)
-      t.addEventListener(k, fn, o);
+    const bind = (add) => {
+      const m = add ? "addEventListener" : "removeEventListener";
+      for (const k of ["pointerdown", "keydown", "touchstart"]) {
+        target[m](k, unlock, unlockOpts);
+      }
+      target[m]("click", onClick);
+      target[m]("pointerover", onPointerOver);
+      target[m]("focusin", onFocusIn);
+      if (visDoc && "addEventListener" in visDoc) {
+        visDoc[m]("visibilitychange", onVisibilityChange);
+      }
+    };
+    bind(true);
     const unbind = () => {
-      for (const [t, k, fn, o] of bindings)
-        t.removeEventListener(k, fn, o);
+      bind(false);
       boundRoots.delete(target);
       cleanups.delete(target);
     };
@@ -312,7 +294,7 @@ function createTono(config = {}) {
     return unbind;
   }
   return {
-    presets: TONO_PRESETS,
+    presets: ENGINE_PRESETS,
     play,
     registerPreset,
     setMuted,
@@ -320,6 +302,53 @@ function createTono(config = {}) {
     subscribe,
     bindDom
   };
+}
+
+// src/index.ts
+var TONO_PRESETS = ENGINE_PRESETS;
+function parseTonoAttr(raw) {
+  return parseAttr(raw);
+}
+function parseTonoModifiers(rawVolume, rawPitch) {
+  return parseModifiers(rawVolume, rawPitch);
+}
+function isFin(n) {
+  return typeof n === "number" && Number.isFinite(n);
+}
+function clamp(n, min, max) {
+  return Math.min(max, Math.max(min, n));
+}
+function scheduleDspTone(ctx, spec, volume, opts, pack) {
+  const dm = pack[1];
+  const rawA = opts.attack ?? spec.attack;
+  const rawD = opts.decay ?? spec.decay;
+  const decay = isFin(rawD) && rawD >= 0 ? Math.max(0.005, rawD) : undefined;
+  const baseD = Math.max(0.012, spec.d * dm);
+  const attack = isFin(rawA) && rawA >= 0 ? Math.max(0.001, rawA) : Math.min(0.012, (decay ?? baseD) * 0.25);
+  const d = decay !== undefined ? Math.max(0.012, attack + decay) : Math.max(baseD, attack + 0.005);
+  const p0 = isFin(opts.pitch) && opts.pitch > 0 ? opts.pitch : 1;
+  const p1 = isFin(opts.pitchEnd) && opts.pitchEnd > 0 ? opts.pitchEnd : p0;
+  const flt = spec.filter && opts.filter ? { ...spec.filter, ...opts.filter } : opts.filter ?? spec.filter;
+  let biquad;
+  if (flt && typeof ctx.createBiquadFilter === "function") {
+    const now = ctx.currentTime + (spec.w || 0) * dm;
+    biquad = ctx.createBiquadFilter();
+    if (flt.type)
+      biquad.type = flt.type;
+    if (isFin(flt.frequency)) {
+      biquad.frequency.setValueAtTime(clamp(flt.frequency, 20, 20000), now);
+    }
+    if (isFin(flt.Q)) {
+      biquad.Q.setValueAtTime(clamp(flt.Q, 0.0001, 1000), now);
+    }
+    if (isFin(flt.gain)) {
+      biquad.gain.setValueAtTime(flt.gain, now);
+    }
+  }
+  scheduleSynth(ctx, spec, volume, p0, p1, attack, d, pack, biquad);
+}
+function createTono(config = {}) {
+  return createTonoEngine(config, scheduleDspTone);
 }
 var defaultTono;
 function getDefault() {

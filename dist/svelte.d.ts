@@ -1,6 +1,6 @@
 import type { TonoElementBinding, TonoElementOptions, TonoPresetName } from "./element.js";
-import type { TonoEvent, TonoInstance, TonoPlayOptions, TonoPreset } from "./index.js";
-export type { TonoElementBinding, TonoElementOptions, TonoEvent, TonoInstance, TonoPlayOptions, TonoPreset, TonoPresetName, };
+import type { TonoEvent, TonoFilterOptions, TonoInstance, TonoPlayOptions, TonoPreset, TonoToneSpec } from "./index.js";
+export type { TonoElementBinding, TonoElementOptions, TonoEvent, TonoFilterOptions, TonoInstance, TonoPlayOptions, TonoPreset, TonoPresetName, TonoToneSpec, };
 export interface TonoSvelteActionReturn<P = TonoElementBinding> {
     update(parameter?: P): void;
     destroy(): void;

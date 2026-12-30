@@ -140,8 +140,11 @@ await Promise.all([
   rewriteRelativeSpecifiers(svelteMjsPath, ['"./element.mjs"', '"./index.mjs"']),
 ]);
 
-// Remove CDN entry declaration (IIFE side-effect bundle has no module exports)
-await fs.rm(path.join(distDir, "cdn.d.ts"), { force: true });
+// Remove internal/CDN declarations (IIFE side-effect bundle & internal engine have no standalone module exports)
+await Promise.all([
+  fs.rm(path.join(distDir, "cdn.d.ts"), { force: true }),
+  fs.rm(path.join(distDir, "engine.d.ts"), { force: true }),
+]);
 
 const artifacts = [
   "dist/tono.min.js",

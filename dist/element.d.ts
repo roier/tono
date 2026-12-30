@@ -1,4 +1,4 @@
-import type { TonoEvent, TonoInstance, TonoPreset } from "./index.js";
+import type { TonoEvent, TonoFilterOptions, TonoInstance, TonoPreset } from "./index.js";
 export type TonoPresetName = TonoPreset | (string & {});
 export interface TonoElementOptions {
     /** Preset for click event, or for `event` / `hover-tick` default when `event` is omitted */
@@ -13,8 +13,16 @@ export interface TonoElementOptions {
     focus?: TonoPresetName;
     /** Gain multiplier (default 1) */
     volume?: number;
-    /** Frequency multiplier (default 1) */
+    /** Start/overall frequency multiplier (default 1) */
     pitch?: number;
+    /** End frequency multiplier for programmatic pitch sweep (default `pitch`) */
+    pitchEnd?: number;
+    /** Volume envelope attack duration in seconds */
+    attack?: number;
+    /** Volume envelope decay duration in seconds */
+    decay?: number;
+    /** Optional BiquadFilterNode shaping applied before destination */
+    filter?: TonoFilterOptions;
     /** Play even if muted or prefers-reduced-motion is enabled */
     force?: boolean;
     /** Optional isolated TonoInstance created via createTono() */
